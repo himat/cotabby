@@ -156,7 +156,6 @@ struct SuggestionSettingsStore {
     /// Shared with `CotabbyApp` because SwiftUI's scene-level `@AppStorage` is what invalidates the
     /// `MenuBarExtra` insertion binding when the settings model writes this preference.
     static let menuBarIconVisibleDefaultsKey = "cotabbyMenuBarIconVisible"
-    private static let menuBarWordCountVisibleDefaultsKey = "cotabbyMenuBarWordCountVisible"
     private static let mirrorPreferenceDefaultsKey = "cotabbyMirrorPreference"
     private static let userNameDefaultsKey = "cotabbyUserName"
     private static let customRulesDefaultsKey = "cotabbyCustomRules"
@@ -247,7 +246,6 @@ struct SuggestionSettingsStore {
         automaticallyFixTyposDefaultsKey,
         performanceTrackingEnabledDefaultsKey,
         lowPowerModeAutoDisableDefaultsKey,
-        menuBarWordCountVisibleDefaultsKey,
         mirrorPreferenceDefaultsKey,
         userNameDefaultsKey,
         customRulesDefaultsKey,
@@ -398,9 +396,6 @@ struct SuggestionSettingsStore {
         // Existing installs keep the status item unless the user explicitly hides it. Hiding the
         // item must never terminate the accessory app because autocomplete continues in the background.
         let resolvedMenuBarIconVisible = bool(forKey: Self.menuBarIconVisibleDefaultsKey, default: true)
-        // Default to visible so existing installs keep the running-word-count badge they're used
-        // to seeing. The toggle lets users who find the badge noisy hide it from the menu bar.
-        let resolvedMenuBarWordCountVisible = bool(forKey: Self.menuBarWordCountVisibleDefaultsKey, default: true)
         // Default `.auto` keeps existing users on the byte-for-byte original inline rendering for
         // hosts that report exact/derived caret geometry; only `.estimated` hosts see the new popup
         // card. Power users can pin one mode from Settings or the menu bar.
@@ -602,7 +597,6 @@ struct SuggestionSettingsStore {
                 ghostFontSizeFloor: ghostFontSizeBounds.floor,
                 ghostFontSizeCeiling: ghostFontSizeBounds.ceiling,
                 isMenuBarIconVisible: resolvedMenuBarIconVisible,
-                isMenuBarWordCountVisible: resolvedMenuBarWordCountVisible,
                 mirrorPreference: resolvedMirrorPreference,
                 fadeInSuggestions: resolvedFadeInSuggestions,
                 fadeInDurationSeconds: resolvedFadeInDurationSeconds,
@@ -673,7 +667,6 @@ struct SuggestionSettingsStore {
         savePerformanceTrackingEnabled(data.isPerformanceTrackingEnabled)
         saveLowPowerModeAutoDisableEnabled(data.isLowPowerModeAutoDisableEnabled)
         saveMenuBarIconVisible(data.isMenuBarIconVisible)
-        saveMenuBarWordCountVisible(data.isMenuBarWordCountVisible)
         saveMirrorPreference(data.mirrorPreference)
         saveUserName(data.userName)
         saveCustomRules(data.customRules)
@@ -968,10 +961,6 @@ struct SuggestionSettingsStore {
 
     func saveMenuBarIconVisible(_ visible: Bool) {
         userDefaults.set(visible, forKey: Self.menuBarIconVisibleDefaultsKey)
-    }
-
-    func saveMenuBarWordCountVisible(_ visible: Bool) {
-        userDefaults.set(visible, forKey: Self.menuBarWordCountVisibleDefaultsKey)
     }
 
     func saveMirrorPreference(_ preference: MirrorPreference) {
