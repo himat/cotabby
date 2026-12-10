@@ -30,14 +30,52 @@ final class AppUpdateStartPolicyTests: XCTestCase {
     }
 
     func test_needsCatchUpCheck_whenNothingWasEverChecked() {
-        XCTAssertTrue(AppUpdateStartPolicy.needsCatchUpCheck(lastCheck: nil, now: Date()))
+        XCTAssertTrue(
+            AppUpdateStartPolicy.needsCatchUpCheck(
+                automaticallyChecksForUpdates: true,
+                lastCheck: nil,
+                now: Date()
+            )
+        )
     }
 
     func test_needsCatchUpCheck_onlyOnceAFullIntervalHasPassed() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
         let interval = AppUpdateStartPolicy.automaticCheckInterval
 
-        XCTAssertTrue(AppUpdateStartPolicy.needsCatchUpCheck(lastCheck: now.addingTimeInterval(-interval), now: now))
-        XCTAssertFalse(AppUpdateStartPolicy.needsCatchUpCheck(lastCheck: now.addingTimeInterval(-interval + 1), now: now))
+        XCTAssertTrue(
+            AppUpdateStartPolicy.needsCatchUpCheck(
+                automaticallyChecksForUpdates: true,
+                lastCheck: now.addingTimeInterval(-interval),
+                now: now
+            )
+        )
+        XCTAssertFalse(
+            AppUpdateStartPolicy.needsCatchUpCheck(
+                automaticallyChecksForUpdates: true,
+                lastCheck: now.addingTimeInterval(-interval + 1),
+                now: now
+            )
+        )
+    }
+
+    func test_needsCatchUpCheck_isAlwaysFalseWhenAutomaticChecksAreDisabled() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+        let overdue = now.addingTimeInterval(-AppUpdateStartPolicy.automaticCheckInterval * 2)
+
+        XCTAssertFalse(
+            AppUpdateStartPolicy.needsCatchUpCheck(
+                automaticallyChecksForUpdates: false,
+                lastCheck: nil,
+                now: now
+            )
+        )
+        XCTAssertFalse(
+            AppUpdateStartPolicy.needsCatchUpCheck(
+                automaticallyChecksForUpdates: false,
+                lastCheck: overdue,
+                now: now
+            )
+        )
     }
 }

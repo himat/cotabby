@@ -102,6 +102,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case recentRequests
     // About
     case checkForUpdates
+    case automaticallyCheckForUpdates
     case support
     case githubRepository
     case wiki
@@ -191,6 +192,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .resourceUsage: return "Live Resource Usage"
         case .recentRequests: return "Recent Requests"
         case .checkForUpdates: return "Check for Updates"
+        case .automaticallyCheckForUpdates: return "Automatically Check for Updates"
         case .support: return "Contribute to Cotabby"
         case .githubRepository: return "GitHub Repository"
         case .wiki: return "Contributor Guide"
@@ -280,6 +282,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .resourceUsage: return "chart.line.uptrend.xyaxis"
         case .recentRequests: return "list.bullet.clipboard"
         case .checkForUpdates: return "arrow.triangle.2.circlepath"
+        case .automaticallyCheckForUpdates: return "arrow.triangle.2.circlepath.circle"
         case .support: return "heart.fill"
         case .githubRepository: return "chevron.left.forwardslash.chevron.right"
         case .wiki: return "book"
@@ -322,7 +325,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return .permissions
         case .performanceTracking, .suggestionQualityStats, .resourceUsage, .recentRequests:
             return .performance
-        case .checkForUpdates, .support, .githubRepository, .wiki,
+        case .checkForUpdates, .automaticallyCheckForUpdates, .support, .githubRepository, .wiki,
              .acknowledgements, .uninstall:
             return .about
         }
@@ -413,6 +416,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .resourceUsage: return "Live CPU, memory, and GPU graphs for the app."
         case .recentRequests: return "Latency log of the most recent generations."
         case .checkForUpdates: return "See if a newer Cotabby is available."
+        case .automaticallyCheckForUpdates: return "Check for new Cotabby releases in the background once a day."
         case .support: return "Report bugs, suggest features, or contribute code."
         case .githubRepository: return "Browse the source code and issues."
         case .wiki: return "Documentation and the contributor guide."
@@ -659,7 +663,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "clear", "list", "past"]
         case .checkForUpdates:
             return ["update", "version", "upgrade", "sparkle", "release", "new version",
-                    "check updates", "auto update"]
+                    "check updates"]
+        case .automaticallyCheckForUpdates:
+            return ["auto update", "automatic updates", "auto-update", "automatic", "updates",
+                    "background", "sparkle", "daily", "release", "upgrade", "check updates",
+                    "disable updates"]
         case .support:
             return ["support", "contribute", "bugs", "features", "feedback", "help"]
         case .githubRepository:

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Logging
 import Sparkle
@@ -8,25 +9,57 @@ import Sparkle
 /// framework that talks to the network, persists updater preferences, and may present system UI.
 ///
 /// We keep it in `Services/` so the rest of the app only depends on a tiny, explicit surface:
-/// `start()` for lifecycle wiring and `checkForUpdates()` for the menu and About pane's manual check.
+/// `start()` for lifecycle wiring, `checkForUpdates()` for manual checks, and
+/// `automaticallyChecksForUpdates` / `setAutomaticallyChecksForUpdates(_:)` for the Settings toggle.
 @MainActor
-final class AppUpdateManager {
+final class AppUpdateManager: ObservableObject {
+    /// Mirrors Sparkle's persisted `automaticallyChecksForUpdates` preference
+    /// (`SUEnableAutomaticChecks` in UserDefaults) so SwiftUI settings surfaces stay reactive
+    /// without touching Sparkle directly.
+    @Published private(set) var automaticallyChecksForUpdates: Bool
+
     /// The updater is created once and retained for the lifetime of the process, just like the
     /// runtime manager and the focus tracker. Sparkle expects its controller to stay alive.
     private let updaterController: SPUStandardUpdaterController
+    private var automaticChecksCancellable: AnyCancellable?
 
     private var isStarted = false
 
     private static let debugCheckForUpdatesOnLaunchArgument = "-Cotabby-check-for-updates-on-launch"
 
+    /// Releasing the controller and Combine subscription needs no main-actor hop, and an explicit
+    /// `nonisolated deinit` avoids Swift's isolated-deinit back-deploy shim on macOS 15.
+    nonisolated deinit {}
+
     init() {
         // `startingUpdater: false` keeps lifecycle explicit. The app delegate decides when the
         // updater starts instead of Sparkle implicitly doing work during dependency construction.
-        updaterController = SPUStandardUpdaterController(
+        let controller = SPUStandardUpdaterController(
             startingUpdater: false,
             updaterDelegate: nil,
             userDriverDelegate: nil
         )
+        updaterController = controller
+
+        let updater = controller.updater
+        automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
+
+        // Stay aligned if Sparkle updates the preference itself (for example from its own UI).
+        automaticChecksCancellable = updater
+            .publisher(for: \.automaticallyChecksForUpdates, options: [.new])
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else {
+                        return
+                    }
+                    let current = self.updaterController.updater.automaticallyChecksForUpdates
+                    guard self.automaticallyChecksForUpdates != current else {
+                        return
+                    }
+                    self.automaticallyChecksForUpdates = current
+                }
+            }
     }
 
     /// Starts Sparkle exactly once after app launch.
@@ -66,7 +99,11 @@ final class AppUpdateManager {
         isStarted = true
         log("Sparkle updater started.")
 
-        if AppUpdateStartPolicy.needsCatchUpCheck(lastCheck: updater.lastUpdateCheckDate, now: Date()) {
+        if AppUpdateStartPolicy.needsCatchUpCheck(
+            automaticallyChecksForUpdates: updater.automaticallyChecksForUpdates,
+            lastCheck: updater.lastUpdateCheckDate,
+            now: Date()
+        ) {
             updater.checkForUpdatesInBackground()
         }
 
@@ -76,6 +113,19 @@ final class AppUpdateManager {
             checkForUpdates()
         }
         #endif
+    }
+
+    /// Updates Sparkle's persisted automatic-check preference and publishes the new state to
+    /// observers. Writing to `SPUUpdater` persists `SUEnableAutomaticChecks` in UserDefaults and
+    /// lets Sparkle reschedule or cancel its background timer.
+    func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
+        guard automaticallyChecksForUpdates != enabled else {
+            return
+        }
+
+        updaterController.updater.automaticallyChecksForUpdates = enabled
+        automaticallyChecksForUpdates = enabled
+        log("Automatic update checks \(enabled ? "enabled" : "disabled").")
     }
 
     /// UI surfaces (the menu bar item, the About pane) call this instead of touching Sparkle
