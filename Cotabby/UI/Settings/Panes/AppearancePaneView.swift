@@ -90,16 +90,6 @@ struct AppearancePaneView: View {
                 }
                 .settingsItem(.showFieldIndicator)
 
-                Toggle(isOn: suggestionSettings.binding(\.isMenuBarWordCountVisible) { $0.setMenuBarWordCountVisible($1) }) {
-                    SettingsRowLabel(
-                        title: "Show Word Count in Menu Bar",
-                        description: "Show a running count of words you've accepted next to the menu bar icon.",
-                        systemImage: "number"
-                    )
-                }
-                .disabled(!suggestionSettings.isMenuBarIconVisible)
-                .settingsItem(.showWordCount)
-
                 Toggle(isOn: suggestionSettings.binding(\.isMenuBarIconVisible) { $0.setMenuBarIconVisible($1) }) {
                     SettingsRowLabel(
                         title: "Show Cotabby in Menu Bar",

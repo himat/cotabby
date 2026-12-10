@@ -5,10 +5,9 @@ import SwiftUI
 /// the larger menu content so the menu-bar extra can stay minimal even as the panel layout evolves.
 ///
 /// This label lives in its own view because `MenuBarExtra` does not automatically observe
-/// plain properties hanging off `AppDelegate`. By observing the coordinator directly here,
-/// SwiftUI knows when to redraw the menu bar item as the accepted word count changes.
+/// plain properties hanging off `AppDelegate`. By observing `suggestionSettings` directly here,
+/// SwiftUI knows when to redraw the menu bar item as pause or global-enable state changes.
 struct MenuBarStatusLabelView: View {
-    @ObservedObject var suggestionCoordinator: SuggestionCoordinator
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
 
     var body: some View {
@@ -23,14 +22,6 @@ struct MenuBarStatusLabelView: View {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 8, weight: .bold))
                     .accessibilityLabel(inactiveAccessibilityLabel)
-            }
-
-            if suggestionSettings.isMenuBarWordCountVisible,
-               let label = WordCountFormatter.compactLabel(
-                   for: suggestionCoordinator.totalTabAcceptedWordCount
-               ) {
-                Text(label)
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
             }
         }
     }
