@@ -2,17 +2,20 @@ import AppKit
 import SwiftUI
 
 /// File overview:
-/// "About" detail pane: the version header with the update check, the support call to action,
+/// "About" detail pane: the version header with the update controls, the support call to action,
 /// project links, uninstall instructions, and an Acknowledgements sheet listing the third-party
 /// packages Cotabby ships with.
 struct AboutPaneView: View {
-    let appUpdateManager: AppUpdateManager
+    @ObservedObject var appUpdateManager: AppUpdateManager
 
     @State private var isShowingAcknowledgements = false
 
     var body: some View {
         SettingsPaneScaffold {
-            Section { aboutHeader.settingsItem(.checkForUpdates) }
+            Section {
+                aboutHeader.settingsItem(.checkForUpdates)
+                automaticUpdatesRow.settingsItem(.automaticallyCheckForUpdates)
+            }
             Section("Support") { supportRow.settingsItem(.support) }
             Section("Resources") { resourceRows }
             Section("Uninstall") { uninstallText.settingsItem(.uninstall) }
@@ -53,6 +56,24 @@ struct AboutPaneView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var automaticUpdatesRow: some View {
+        Toggle(isOn: automaticUpdateChecksBinding) {
+            SettingsRowLabel(
+                title: "Automatically Check for Updates",
+                description: "Check for new Cotabby releases in the background once a day.",
+                systemImage: "arrow.triangle.2.circlepath.circle"
+            )
+        }
+    }
+
+    private var automaticUpdateChecksBinding: Binding<Bool> {
+        Binding(
+            get: { appUpdateManager.automaticallyChecksForUpdates },
+            set: { appUpdateManager.setAutomaticallyChecksForUpdates($0) }
+        )
     }
 
     @ViewBuilder

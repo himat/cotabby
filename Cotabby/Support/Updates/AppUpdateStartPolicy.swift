@@ -24,10 +24,18 @@ nonisolated enum AppUpdateStartPolicy {
         return nil
     }
 
-    /// Whether a launch should check right away: when no check has happened yet, or the last one
-    /// is at least a full interval old. Recent launches leave the check to Sparkle's scheduler, so
-    /// reopening Cotabby cannot bypass the daily cadence.
-    static func needsCatchUpCheck(lastCheck: Date?, now: Date) -> Bool {
+    /// Whether a launch should check right away: only when automatic update checks are enabled,
+    /// and either no check has happened yet or the last one is at least a full interval old.
+    /// Recent launches leave the check to Sparkle's scheduler, so reopening Cotabby cannot bypass
+    /// the daily cadence, and opting out of automatic checks prevents any background launch check.
+    static func needsCatchUpCheck(
+        automaticallyChecksForUpdates: Bool,
+        lastCheck: Date?,
+        now: Date
+    ) -> Bool {
+        guard automaticallyChecksForUpdates else {
+            return false
+        }
         guard let lastCheck else {
             return true
         }
