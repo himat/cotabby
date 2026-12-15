@@ -118,4 +118,71 @@ final class TypingHistoryPhrasePredictorTests: XCTestCase {
         XCTAssertNil(predictor(["hello there general kenobi"]).continuation(after: "completely new words ", limits: limits))
         XCTAssertNil(predictor([]).continuation(after: "", limits: limits))
     }
+
+    // MARK: - Read-only inspection
+
+    func test_inspectContinuation_returnsThreeWordMatchCountsAndTotals() {
+        let history = Array(repeating: "Thanks again, please let me know if you have any questions.", count: 4)
+            + ["Thanks again, please let me know when it ships."]
+
+        let match = predictor(history).inspectContinuation(after: "Sure, please let me know ", limits: limits)
+
+        XCTAssertEqual(match?.continuation, "if you have any questions.")
+        XCTAssertEqual(match?.leadingMatchCount, 4)
+        XCTAssertEqual(match?.leadingEligibleTotal, 5)
+        XCTAssertEqual(match?.leadingLookupKind, .threeWord)
+        XCTAssertEqual(match?.steps.first?.token, "if")
+        XCTAssertEqual(match?.steps.count, 5)
+    }
+
+    func test_inspectContinuation_reportsTwoWordBackoffLookupKind() {
+        let history = (0..<6).map { "Topic number \($0) is done. Best regards, Senad" }
+
+        let boundaryMatch = predictor(history).inspectContinuation(
+            after: "Something never seen before. Best regards, ",
+            limits: limits
+        )
+
+        XCTAssertEqual(boundaryMatch?.continuation, "Senad")
+        XCTAssertEqual(boundaryMatch?.leadingLookupKind, .twoWord)
+        XCTAssertEqual(boundaryMatch?.leadingMatchCount, 6)
+        XCTAssertEqual(boundaryMatch?.leadingEligibleTotal, 6)
+
+        // Without trailing whitespace the last token ("regards,") is treated as a partial-word
+        // filter against the 2-word backoff context ("\n", "Kind").
+        let multiLineHistory = (0..<6).map { "Topic number \($0) is done.\nKind regards,\nSenad" }
+        let multiLine = TypingHistoryPhrasePredictor.Limits(maxWords: 12, allowsNewlines: true)
+        let partialMatch = predictor(multiLineHistory).inspectContinuation(
+            after: "Something never seen before.\nKind regards,",
+            limits: multiLine
+        )
+
+        XCTAssertEqual(partialMatch?.continuation, "\nSenad")
+        XCTAssertEqual(partialMatch?.leadingLookupKind, .twoWordPartial)
+        XCTAssertEqual(partialMatch?.leadingMatchCount, 6)
+        XCTAssertEqual(partialMatch?.leadingEligibleTotal, 6)
+    }
+
+    func test_inspectContinuation_reportsPartialWordLookupKindAndEligibleTotal() {
+        let history = Array(repeating: "Thanks again, please let me know if you have any questions.", count: 4)
+            + ["Thanks again, please let me know if you hoped for more."]
+            + ["Thanks again, please let me know if you can join."]
+
+        let match = predictor(history).inspectContinuation(
+            after: "Sure, please let me know if you ha",
+            limits: limits
+        )
+
+        XCTAssertEqual(match?.continuation, "ve any questions.")
+        XCTAssertEqual(match?.leadingLookupKind, .threeWordPartial)
+        XCTAssertEqual(match?.leadingMatchCount, 4)
+        // Only "have" matches the "ha" prefix filter; "hoped" and "can" are excluded from eligible total.
+        XCTAssertEqual(match?.leadingEligibleTotal, 4)
+    }
+
+    func test_inspectContinuation_returnsNilWithoutInventingPrunedCounts() {
+        let sparse = Array(repeating: "please let me know if you have any questions.", count: 2)
+
+        XCTAssertNil(predictor(sparse).inspectContinuation(after: "please let me know ", limits: limits))
+    }
 }

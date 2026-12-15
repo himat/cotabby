@@ -13,6 +13,14 @@ import Foundation
 /// Sections are character-budgeted via `PromptSectionBudget` so a large glossary, clipboard, or
 /// screen capture can never crowd out the caret text: the prefix gets top priority and a guaranteed
 /// minimum, and context fills the remaining budget by priority.
+/// Detailed result of rendering the base-model prompt, exposing which history examples survived
+/// both the per-section character cap and `PromptSectionBudget.allocate`.
+nonisolated struct BaseCompletionPromptRenderResult: Equatable, Sendable {
+    let prompt: String
+    /// The exact history example passages retained inside `prompt`, in order.
+    let retainedHistoryExamples: [String]
+}
+
 enum BaseCompletionPromptRenderer {
     /// Total character budget for the preface plus caret prefix. The prefix arrives already windowed
     /// by `SuggestionRequestFactory`, so this mainly caps how much optional context rides along.
@@ -36,6 +44,44 @@ enum BaseCompletionPromptRenderer {
         screenPriority: Int = 45,
         tokenBudget: Int? = nil
     ) -> String {
+        render(
+            prefixText: prefixText,
+            userName: userName,
+            trailingText: trailingText,
+            maxSuffixCharacters: maxSuffixCharacters,
+            customRules: customRules,
+            extendedContext: extendedContext,
+            languageInstruction: languageInstruction,
+            clipboardContext: clipboardContext,
+            visualContextSummary: visualContextSummary,
+            surfaceContext: surfaceContext,
+            historyExamples: historyExamples,
+            usesCompactSurfaceContext: usesCompactSurfaceContext,
+            contextBudget: contextBudget,
+            maxScreenCharacters: maxScreenCharacters,
+            screenPriority: screenPriority,
+            tokenBudget: tokenBudget
+        ).prompt
+    }
+
+    static func render(
+        prefixText: String,
+        userName: String?,
+        trailingText: String = "",
+        maxSuffixCharacters: Int = 192,
+        customRules: [String] = [],
+        extendedContext: String? = nil,
+        languageInstruction: String? = nil,
+        clipboardContext: String? = nil,
+        visualContextSummary: String? = nil,
+        surfaceContext: SurfaceContext? = nil,
+        historyExamples: [String] = [],
+        usesCompactSurfaceContext: Bool = false,
+        contextBudget: Int = defaultContextBudget,
+        maxScreenCharacters: Int = 4000,
+        screenPriority: Int = 45,
+        tokenBudget: Int? = nil
+    ) -> BaseCompletionPromptRenderResult {
         var sections: [PromptSection] = []
         // The surface description leads the preface: knowing the writing surface (email in Mail,
         // a chat in Slack, a document title) is the strongest situational cue a base model gets,
@@ -76,8 +122,9 @@ enum BaseCompletionPromptRenderer {
                 "screen", "Nearby on screen: \(screen)", priority: screenPriority, maxChars: maxScreenCharacters
             ))
         }
-        if let history = Self.historySection(historyExamples) {
-            sections.append(history)
+        let historyCandidate = Self.historySection(historyExamples)
+        if let history = historyCandidate {
+            sections.append(history.section)
         }
         let followingText = String(trailingText.prefix(max(0, maxSuffixCharacters)))
         if !followingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -116,14 +163,23 @@ enum BaseCompletionPromptRenderer {
         let kept = allocate(sections, contextBudget: contextBudget, tokenBudget: tokenBudget)
         let prefix = kept.first { $0.name == "prefix" }?.content ?? ""
         let preface = kept.filter { $0.name != "prefix" }.map(\.content)
+        let retainedHistoryExamples = kept.contains { $0.name == "history" }
+            ? (historyCandidate?.includedExamples ?? [])
+            : []
 
-        guard !preface.isEmpty else {
+        let renderedPrompt: String
+        if preface.isEmpty {
             // No context to condition on: hand the model the bare text and let it continue.
-            return prefix
+            renderedPrompt = prefix
+        } else {
+            // A blank line separates the conditioning preface from the live text without a label the
+            // model could copy. The prefix remains the final bytes of the prompt.
+            renderedPrompt = preface.joined(separator: "\n") + "\n\n" + prefix
         }
-        // A blank line separates the conditioning preface from the live text without a label the
-        // model could copy. The prefix remains the final bytes of the prompt.
-        return preface.joined(separator: "\n") + "\n\n" + prefix
+        return BaseCompletionPromptRenderResult(
+            prompt: renderedPrompt,
+            retainedHistoryExamples: retainedHistoryExamples
+        )
     }
 
     /// Token-aware budgeting (opt-in): when a token budget is supplied, fill sections against an
@@ -157,18 +213,22 @@ enum BaseCompletionPromptRenderer {
     /// All or nothing, like the "following" section: a budget-trimmed history section could end
     /// on an unclosed quote, and the model would then read the live caret text as part of that
     /// quote. Examples are dropped whole until the section fits its cap.
-    private static func historySection(_ examples: [String]) -> PromptSection? {
+    private static func historySection(
+        _ examples: [String]
+    ) -> (section: PromptSection, includedExamples: [String])? {
         let heading = "Earlier writing by the same author:"
         var content = heading
+        var included: [String] = []
         for example in examples {
             let trimmed = example.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
             let line = "\n“\(trimmed)”"
             guard content.count + line.count <= historyMaxCharacters else { continue }
             content += line
+            included.append(trimmed)
         }
-        guard content.count > heading.count else { return nil }
-        return PromptSection(
+        guard !included.isEmpty else { return nil }
+        let section = PromptSection(
             name: "history",
             content: content,
             priority: 38,
@@ -176,6 +236,7 @@ enum BaseCompletionPromptRenderer {
             maxChars: content.count,
             truncation: .preserveStart
         )
+        return (section, included)
     }
 
     private static let historyMaxCharacters = 760

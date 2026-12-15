@@ -125,6 +125,16 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     /// only its untyped remainder is returned ("ards, Senad"). Otherwise the result starts with
     /// the separating space.
     func continuation(after precedingText: String, limits: Limits) -> String? {
+        inspectContinuation(after: precedingText, limits: limits)?.continuation
+    }
+
+    /// Read-only inspection of the exact phrase shortcut that `continuation(after:limits:)` would
+    /// produce, plus the per-token winning counts, eligible totals, and lookup kinds (3-word vs
+    /// 2-word backoff vs partial-word filter) from the live n-gram tables.
+    ///
+    /// Returns nil whenever history is not confident enough to shortcut, without inventing counts
+    /// for contexts that were pruned during table construction.
+    func inspectContinuation(after precedingText: String, limits: Limits) -> TypingHistoryPhraseMatch? {
         let endsAtBoundary = precedingText.last.map { $0.isWhitespace } ?? true
         var tokens = Self.tokens(in: String(precedingText.suffix(400)))
         let partial = endsAtBoundary ? nil : tokens.popLast()
@@ -134,10 +144,11 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         var words = 0
         var weakestCount = Int32.max
         var isFirstStep = true
+        var steps: [TypingHistoryPhraseTokenMatch] = []
         while words < limits.maxWords {
             let prefixFilter = isFirstStep ? partial?.lowercased() : nil
-            guard let (nextID, count) = confidentNextToken(after: ids, prefix: prefixFilter) else { break }
-            let token = displayForms[Int(nextID)]
+            guard let step = confidentNextToken(after: ids, prefix: prefixFilter) else { break }
+            let token = displayForms[Int(step.tokenID)]
 
             if token == Self.newlineToken {
                 guard limits.allowsNewlines, !isFirstStep || partial == nil else { break }
@@ -152,8 +163,14 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
                 output += separator + token
                 words += 1
             }
-            weakestCount = min(weakestCount, count)
-            ids.append(nextID)
+            steps.append(TypingHistoryPhraseTokenMatch(
+                token: token,
+                matchCount: Int(step.matchCount),
+                eligibleTotal: Int(step.eligibleTotal),
+                lookupKind: step.lookupKind
+            ))
+            weakestCount = min(weakestCount, step.matchCount)
+            ids.append(step.tokenID)
             isFirstStep = false
             if token.last.map({ ".!?".contains($0) }) == true { break }
         }
@@ -161,7 +178,20 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         let visible = output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !visible.isEmpty else { return nil }
         if words < 2, weakestCount < Self.minimumSingleWordCount { return nil }
-        return output.hasSuffix("\n") ? String(output.dropLast()) : output
+        if output.hasSuffix("\n") {
+            output.removeLast()
+            if steps.last?.token == Self.newlineToken {
+                steps.removeLast()
+            }
+        }
+        return TypingHistoryPhraseMatch(continuation: output, steps: steps)
+    }
+
+    private struct ConfidentStep {
+        let tokenID: Int32
+        let matchCount: Int32
+        let eligibleTotal: Int32
+        let lookupKind: TypingHistoryPhraseTokenMatch.LookupKind
     }
 
     /// The ids of the three words before the caret, or nil when history cannot answer.
@@ -183,21 +213,26 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         return ids
     }
 
-    /// The next token history is confident about (its id and count): from the three-word table
-    /// when it knows the context, otherwise from the stricter two-word fallback.
-    private func confidentNextToken(after ids: [Int32], prefix: String?) -> (Int32, Int32)? {
+    /// The next token history is confident about (its id, count, eligible total, and lookup path):
+    /// from the three-word table when it knows the context, otherwise from the stricter two-word
+    /// fallback.
+    private func confidentNextToken(after ids: [Int32], prefix: String?) -> ConfidentStep? {
         let context = Context(first: ids[ids.count - 3], second: ids[ids.count - 2], third: ids[ids.count - 1])
         if let candidates = continuations[context] {
+            let kind: TypingHistoryPhraseTokenMatch.LookupKind = prefix == nil ? .threeWord : .threeWordPartial
             return Self.confidentCandidate(
                 in: candidates, displayForms: displayForms, prefix: prefix,
-                minimumCount: Self.minimumCount, minimumShare: Self.minimumShare
+                minimumCount: Self.minimumCount, minimumShare: Self.minimumShare,
+                lookupKind: kind
             )
         }
         let shortContext = ShortContext(first: ids[ids.count - 2], second: ids[ids.count - 1])
         guard let candidates = shortContinuations[shortContext] else { return nil }
+        let kind: TypingHistoryPhraseTokenMatch.LookupKind = prefix == nil ? .twoWord : .twoWordPartial
         return Self.confidentCandidate(
             in: candidates, displayForms: displayForms, prefix: prefix,
-            minimumCount: Self.backoffMinimumCount, minimumShare: Self.backoffMinimumShare
+            minimumCount: Self.backoffMinimumCount, minimumShare: Self.backoffMinimumShare,
+            lookupKind: kind
         )
     }
 
@@ -206,8 +241,9 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         displayForms: [String],
         prefix: String?,
         minimumCount: Int32,
-        minimumShare: Double
-    ) -> (Int32, Int32)? {
+        minimumShare: Double,
+        lookupKind: TypingHistoryPhraseTokenMatch.LookupKind
+    ) -> ConfidentStep? {
         let eligible = prefix.map { prefix in
             candidates.filter { id, _ in
                 let form = displayForms[Int(id)].lowercased()
@@ -218,7 +254,12 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         guard let best = eligible.max(by: { $0.value < $1.value }), total > 0,
               best.value >= minimumCount, Double(best.value) / Double(total) >= minimumShare
         else { return nil }
-        return (best.key, best.value)
+        return ConfidentStep(
+            tokenID: best.key,
+            matchCount: best.value,
+            eligibleTotal: total,
+            lookupKind: lookupKind
+        )
     }
 
     /// Splits on spaces and tabs, keeping punctuation attached ("regards,") and turning each line

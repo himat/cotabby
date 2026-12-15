@@ -727,4 +727,65 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertEqual(gateCalls, 1)
     }
 
+    // MARK: - Read-only inspection
+
+    func test_inspect_returnsStatusFlagsIndexReadinessPhraseAndExamplesWithoutMutatingLiveCaches() async throws {
+        let rows: [[String: Any]] = [
+            ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "The Imperum connector plan review moved to Monday with the steering group."],
+            ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "Connector plan notes are ready for the Imperum steering group on Monday."],
+            ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "Detections rollout for the SOC analysts starts after the dashboard migration."]
+        ] + signOffRows(count: 6)
+        let store = makeStore()
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(rows))
+        await waitUntil { store.isIndexReady }
+
+        // Seed the live sticky cache with an opening query, then inspect a totally different prefix.
+        let opening = "Notes for Monday about the Imperum connector plan "
+        let later = opening + "SOC analysts detections rollout after the dashboard migration "
+        let shown = store.historyExamples(
+            for: CotabbyTestFixtures.focusedInputContext(precedingText: opening),
+            engine: .llamaOpenSource
+        )
+        XCTAssertFalse(shown.isEmpty)
+
+        let phraseInspection = store.inspect(prefix: "Thanks!\nBest regards, ")
+        XCTAssertEqual(phraseInspection.recordCount, 9)
+        XCTAssertTrue(phraseInspection.isRecordingEnabled)
+        XCTAssertTrue(phraseInspection.isUsingHistoryEnabled)
+        XCTAssertTrue(phraseInspection.isIndexReady)
+        XCTAssertEqual(phraseInspection.safePhraseMatch?.continuation, "Senad")
+        XCTAssertTrue(phraseInspection.exampleInspection.isPrefixTooShortForExamples)
+
+        let exampleInspection = store.inspect(
+            prefix: "Updates on detections rollout for the SOC analysts after the dashboard migration "
+        )
+        XCTAssertFalse(exampleInspection.retrievedExamples.isEmpty)
+        XCTAssertFalse(exampleInspection.exampleInspection.isPrefixTooShortForExamples)
+
+        // Sticky live cache must remain untouched by `inspect(prefix:)`.
+        XCTAssertEqual(
+            store.historyExamples(
+                for: CotabbyTestFixtures.focusedInputContext(precedingText: later),
+                engine: .llamaOpenSource
+            ),
+            shown
+        )
+    }
+
+    func test_inspect_worksWhenUseHistoryIsTurnedOffAndReportsFlagAccurately() async throws {
+        let store = makeStore()
+        store.setUsingHistory(false)
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        await waitUntil { store.isIndexReady }
+
+        let inspection = store.inspect(prefix: "Thanks!\nBest regards, ")
+
+        XCTAssertFalse(inspection.isUsingHistoryEnabled)
+        XCTAssertFalse(inspection.isRecordingEnabled)
+        XCTAssertTrue(inspection.isIndexReady)
+        XCTAssertEqual(inspection.recordCount, 6)
+        XCTAssertEqual(inspection.safePhraseMatch?.continuation, "Senad")
+    }
 }

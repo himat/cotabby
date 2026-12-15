@@ -29,6 +29,10 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     @Published private(set) var preferences: TypingHistoryPreferences
     @Published private(set) var recordCount = 0
     @Published private(set) var status: Status = .loading
+    /// True once the archive is readable and the search structures (`TypingHistoryIndex` and
+    /// `TypingHistoryPhrasePredictor`) match the latest committed records. Published so Settings
+    /// inspection views update automatically when loading or rebuilding finishes.
+    @Published private(set) var isIndexReady = false
     /// Where the Cotypist import stands. One value, so "importing" and "here is the last result"
     /// cannot both be showing.
     nonisolated enum ImportState: Equatable {
@@ -174,6 +178,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             Task { await loadArchive() }
         } else {
             status = .ready
+            isIndexReady = true
         }
     }
 
@@ -231,6 +236,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             rebuildSearchStructures()
         } catch {
             status = .unavailable("Typing history couldn't be opened, so it's paused to avoid overwriting it.")
+            isIndexReady = false
             CotabbyLogger.app.error("Typing history archive could not be loaded: \(error)")
         }
     }
@@ -297,6 +303,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     private func rebuildSearchStructures() {
         rebuildGeneration += 1
         let generation = rebuildGeneration
+        isIndexReady = false
         let activeID = activeRecording?.recordID
         let snapshot = records.filter { $0.id != activeID }
         Task { [weak self] in
@@ -305,6 +312,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             }.value
             guard let self, generation == self.rebuildGeneration else { return }
             self.search = built
+            self.isIndexReady = self.status == .ready
             self.invalidateExamples()
         }
     }
@@ -594,6 +602,37 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         }
         deletionError = nil
         status = .ready
+        isIndexReady = true
+    }
+
+    // MARK: - Read-only inspection
+
+    /// Inspects what typing history currently knows about `prefix` using the immutable `search`
+    /// snapshot, without mutating `exampleCache`, `shownExamples`, or live recording state.
+    func inspect(
+        prefix: String,
+        maxWords: Int = 8,
+        allowsNewlines: Bool = false
+    ) -> TypingHistoryInspection {
+        let snapshot = search
+        let limits = TypingHistoryPhrasePredictor.Limits(
+            maxWords: maxWords,
+            allowsNewlines: allowsNewlines
+        )
+        let phraseMatch = snapshot?.phrases.inspectContinuation(after: prefix, limits: limits)
+        let isPhraseSafe = phraseMatch.map { InsertionSafetyGate.isSafeToInsert($0.continuation) } ?? false
+        let exampleInspection = snapshot?.index.inspectExamples(for: prefix)
+            ?? TypingHistoryIndex.emptyExampleInspection(for: prefix)
+        return TypingHistoryInspection(
+            prefix: prefix,
+            recordCount: recordCount,
+            isRecordingEnabled: preferences.isRecording,
+            isUsingHistoryEnabled: preferences.isUsingHistory,
+            isIndexReady: isIndexReady,
+            phraseMatch: phraseMatch,
+            isPhraseSafeToInsert: isPhraseSafe,
+            exampleInspection: exampleInspection
+        )
     }
 
     // MARK: - SuggestionHistoryProviding

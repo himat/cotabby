@@ -113,4 +113,81 @@ final class TypingHistoryIndexTests: XCTestCase {
             TypingHistoryQuery.stableText(from: "a b c d e f", wordsPerBlock: 4)
         )
     }
+
+    // MARK: - Read-only inspection
+
+    func test_inspectExamples_preservesBoostedIDFScoresThroughDedupeAndSelfMatchFiltering() {
+        let draft = "Imperum Sentinel connectors deployment pipeline review Monday SOC team "
+        let duplicate = "Separately, Imperum Sentinel connectors deployment pipeline passed SOC review Monday."
+        let second = "Yesterday the SOC team validated Imperum Sentinel connectors deployment pipeline review."
+        let index = TypingHistoryIndex(records: [
+            record(draft + "already written earlier.", app: "com.apple.mail"),
+            record(duplicate, app: "com.google.Chrome", domain: "claude.ai"),
+            record(duplicate, app: "com.apple.mail"),
+            record(second, app: "com.apple.mail")
+        ])
+
+        let inspection = index.inspectExamples(
+            for: draft,
+            bundleIdentifier: "com.google.Chrome",
+            domain: "claude.ai"
+        )
+
+        XCTAssertFalse(inspection.isPrefixTooShortForExamples)
+        XCTAssertNil(inspection.shortPrefixHint)
+        XCTAssertEqual(inspection.examples.count, 2)
+        XCTAssertEqual(inspection.examples[0].passage, duplicate)
+        XCTAssertEqual(inspection.examples[1].passage, second)
+        XCTAssertGreaterThan(inspection.examples[0].score, inspection.examples[1].score)
+    }
+
+    func test_inspectExamples_returnsBoundedPassagesCappedAtTwo() {
+        let longBody = String(repeating: "Context filler sentence about schedules. ", count: 12)
+        let records = [
+            record(longBody + "Imperum Sentinel connectors deployment pipeline completed for SOC analysts on Monday."),
+            record(longBody + "Imperum Sentinel connectors deployment pipeline alert triage moved for SOC analysts."),
+            record(longBody + "Imperum Sentinel connectors deployment pipeline docs refreshed for SOC analysts today.")
+        ]
+        let index = TypingHistoryIndex(records: records)
+
+        let inspection = index.inspectExamples(
+            for: "Imperum Sentinel connectors deployment pipeline SOC analysts summary ",
+            maxCharacters: 140
+        )
+
+        XCTAssertEqual(inspection.examples.count, 2)
+        for example in inspection.examples {
+            XCTAssertLessThanOrEqual(example.passage.count, 140)
+            XCTAssertGreaterThanOrEqual(example.score, 6.0)
+        }
+    }
+
+    func test_inspectExamples_reportsShortPrefixHintWhenFewerThanEightWordsAndNoTitle() {
+        let index = TypingHistoryIndex(records: [
+            record("The Imperum POC for the SOC team starts Monday. We will connect Microsoft Sentinel first.")
+        ])
+
+        let inspection = index.inspectExamples(for: "Imperum Sentinel SOC ")
+
+        XCTAssertTrue(inspection.isPrefixTooShortForExamples)
+        XCTAssertEqual(inspection.prefixWordCount, 3)
+        XCTAssertEqual(inspection.minimumWordsForRetrieval, 8)
+        XCTAssertEqual(inspection.examples, [])
+        XCTAssertNotNil(inspection.shortPrefixHint)
+    }
+
+    func test_inspectExamples_usesWindowTitleEvenWhenPrefixHasFewerThanEightWords() {
+        let index = TypingHistoryIndex(records: [
+            record("The Imperum POC for the SOC team starts Monday. We will connect Microsoft Sentinel first.")
+        ])
+
+        let inspection = index.inspectExamples(
+            for: "Hi team,",
+            windowTitle: "Imperum POC Sentinel SOC Monday schedule"
+        )
+
+        XCTAssertFalse(inspection.isPrefixTooShortForExamples)
+        XCTAssertNil(inspection.shortPrefixHint)
+        XCTAssertEqual(inspection.examples.count, 1)
+    }
 }

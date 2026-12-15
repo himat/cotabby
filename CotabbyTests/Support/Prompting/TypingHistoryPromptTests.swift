@@ -64,4 +64,32 @@ final class TypingHistoryPromptTests: XCTestCase {
         XCTAssertEqual(local.historyExamples, examples)
         XCTAssertTrue(local.prompt.contains("Imperum"))
     }
+
+    func test_basePromptRender_reportsRetainedHistoryExamples() {
+        let examples = [
+            "The Imperum POC starts Monday.",
+            "We will connect Microsoft Sentinel first."
+        ]
+
+        let rendered = BaseCompletionPromptRenderer.render(
+            prefixText: "The POC is",
+            userName: nil,
+            historyExamples: examples
+        )
+
+        XCTAssertEqual(rendered.retainedHistoryExamples, examples)
+        XCTAssertTrue(rendered.prompt.contains("The Imperum POC starts Monday."))
+    }
+
+    func test_basePromptRender_reportsEmptyRetainedExamplesWhenDroppedByBudget() {
+        let rendered = BaseCompletionPromptRenderer.render(
+            prefixText: String(repeating: "word ", count: 30),
+            userName: nil,
+            historyExamples: [String(repeating: "earlier ", count: 40)],
+            contextBudget: 200
+        )
+
+        XCTAssertEqual(rendered.retainedHistoryExamples, [])
+        XCTAssertFalse(rendered.prompt.contains("“"))
+    }
 }

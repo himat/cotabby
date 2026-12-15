@@ -44,6 +44,7 @@ final class CotabbyAppEnvironment {
     private let performanceMetricsStore: PerformanceMetricsStore
     private let qualityMetricsStore: SuggestionQualityMetricsStore
     let typingHistoryStore: TypingHistoryStore
+    let typingHistoryComparisonRunner: TypingHistoryComparisonRunner
     let settingsCoordinator: SettingsCoordinator
     let activationIndicatorController: ActivationIndicatorController
     let focusDebugOverlayController: FocusDebugOverlayController?
@@ -238,6 +239,33 @@ final class CotabbyAppEnvironment {
         // Typing history owns its own encrypted archive. Inside the XCTest host it starts empty and
         // never opens the real archive or Keychain item, so tests cannot read or overwrite it.
         let typingHistoryStore = TypingHistoryStore(loadsArchive: !Self.isRunningUnderXCTest)
+        // Dedicated non-logging local engines for Settings > Context > Typing History > Test My
+        // Writing so comparisons share the loaded runtime without touching SuggestionEngineRouter's
+        // metrics stores or writing test prefixes/history excerpts to debug llm-io JSONL logs.
+        let comparisonFoundationModelEngine: any SuggestionGenerating
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            comparisonFoundationModelEngine = FoundationModelSuggestionEngine(
+                availabilityService: foundationModelAvailabilityService,
+                logsDebugContent: false
+            )
+        } else {
+            comparisonFoundationModelEngine = UnavailableSuggestionEngine(
+                message: foundationModelAvailabilityService.userVisibleMessage
+            )
+        }
+        #else
+        comparisonFoundationModelEngine = UnavailableSuggestionEngine(
+            message: foundationModelAvailabilityService.userVisibleMessage
+        )
+        #endif
+        let typingHistoryComparisonRunner = TypingHistoryComparisonRunner(
+            typingHistoryStore: typingHistoryStore,
+            suggestionSettings: suggestionSettings,
+            llamaEngine: LlamaSuggestionEngine(runtimeManager: runtimeManager, logsDebugContent: false),
+            foundationModelEngine: comparisonFoundationModelEngine,
+            configuration: configuration
+        )
         // Phrase shortcuts answer from history before the router runs. The live engine kind is
         // read per request so a power-source switch to the endpoint stops shortcuts immediately.
         let historyAwareEngine = TypingHistoryPhraseEngine(
@@ -272,7 +300,8 @@ final class CotabbyAppEnvironment {
                 welcomeCoordinator?.showWelcome()
             },
             clearEmojiHistory: { emojiUsageStore.clear() },
-            typingHistoryStore: typingHistoryStore
+            typingHistoryStore: typingHistoryStore,
+            typingHistoryComparisonRunner: typingHistoryComparisonRunner
         )
 
         let interactionState = SuggestionInteractionState()
@@ -379,6 +408,7 @@ final class CotabbyAppEnvironment {
         self.performanceMetricsStore = performanceMetricsStore
         self.qualityMetricsStore = qualityMetricsStore
         self.typingHistoryStore = typingHistoryStore
+        self.typingHistoryComparisonRunner = typingHistoryComparisonRunner
         self.settingsCoordinator = settingsCoordinator
         self.activationIndicatorController = activationIndicatorController
         self.focusDebugOverlayController = CotabbyDebugOptions.areOverlaysAvailable

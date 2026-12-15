@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 /// wording for this feature in one place.
 struct TypingHistorySectionView: View {
     @ObservedObject var store: TypingHistoryStore
+    @ObservedObject var suggestionSettings: SuggestionSettingsModel
+    @ObservedObject var comparisonRunner: TypingHistoryComparisonRunner
     @State private var isConfirmingDeleteAll = false
 
     var body: some View {
@@ -70,6 +72,12 @@ struct TypingHistorySectionView: View {
             } message: {
                 Text("This removes every recorded and imported entry and its encryption key. It can't be undone.")
             }
+
+            TypingHistoryTestView(
+                store: store,
+                suggestionSettings: suggestionSettings,
+                runner: comparisonRunner
+            )
         }
     }
 

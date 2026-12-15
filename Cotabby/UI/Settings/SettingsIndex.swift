@@ -61,6 +61,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     // Context
     case extendedContext
     case typingHistory
+    case testMyWriting
     case contextLivePreview
     // Engine & Model
     case engine
@@ -157,6 +158,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .automaticallyFixTypos: return "Automatically Fix Typos"
         case .extendedContext: return "Extended Context"
         case .typingHistory: return "Typing History"
+        case .testMyWriting: return "Test My Writing"
         case .contextLivePreview: return "Live Preview"
         case .engine: return "Engine"
         case .appleIntelligenceAvailability: return "Apple Intelligence Availability"
@@ -247,6 +249,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .automaticallyFixTypos: return "checkmark.circle"
         case .extendedContext: return "doc.text"
         case .typingHistory: return "clock.arrow.circlepath"
+        case .testMyWriting: return "text.magnifyingglass"
         case .contextLivePreview: return "text.cursor"
         case .engine: return "cpu"
         case .appleIntelligenceAvailability: return "apple.logo"
@@ -309,7 +312,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .length, .acceptPunctuation, .addSpaceAfterAccept, .name, .languages, .customRules,
              .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos:
             return .writing
-        case .extendedContext, .contextLivePreview, .typingHistory:
+        case .extendedContext, .contextLivePreview, .typingHistory, .testMyWriting:
             return .context
         case .engine, .appleIntelligenceAvailability, .appleLanguageFallback, .keepFallbackModelLoaded,
              .appleLanguageFallbackModel, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
@@ -381,6 +384,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .automaticallyFixTypos: return "Replace a misspelled word right after you press Space."
         case .extendedContext: return "A glossary or notes sent with every suggestion."
         case .typingHistory: return "Learn from what you type, and import Cotypist history."
+        case .testMyWriting: return "Compare completions with and without your typing history on custom prefixes."
         case .contextLivePreview: return "A real field that exercises the full pipeline."
         case .engine: return "Apple Intelligence, bundled Open Source, or a local endpoint."
         case .appleIntelligenceAvailability: return "Whether this Mac can run Apple Intelligence."
@@ -560,6 +564,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .typingHistory:
             return ["history", "typing history", "personalize", "personalization", "learn", "record",
                     "cotypist", "import", "phrases", "my writing", "privacy", "delete"]
+        case .testMyWriting:
+            return ["test", "test my writing", "typing history", "history", "compare", "prefix", "prefixes",
+                    "phrase", "shortcut", "examples", "learning", "verify", "without history", "with history"]
         case .contextLivePreview:
             return ["live", "preview", "test", "ghost", "try", "playground", "sandbox",
                     "demo", "try it", "test field"]
