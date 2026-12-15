@@ -70,7 +70,9 @@ final class SettingsIndexTests: XCTestCase {
             ("keep loaded", .keepFallbackModelLoaded),
             ("preload", .keepFallbackModelLoaded),
             ("auto update", .automaticallyCheckForUpdates),
-            ("automatic updates", .automaticallyCheckForUpdates)
+            ("automatic updates", .automaticallyCheckForUpdates),
+            ("test my writing", .testMyWriting),
+            ("without history", .testMyWriting)
         ]
         for expectation in expectations {
             XCTAssertTrue(

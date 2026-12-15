@@ -36,10 +36,14 @@ import FoundationModels
 @MainActor
 final class FoundationModelSuggestionEngine {
     private let availabilityService: FoundationModelAvailabilityService
+    /// When false, suppresses debug-content logging (`CotabbyLogger.llmIO`) for isolated surfaces
+    /// such as Settings' "Test My Writing" comparison.
+    private let logsDebugContent: Bool
     private var cachedSession: CachedSession?
 
-    init(availabilityService: FoundationModelAvailabilityService) {
+    init(availabilityService: FoundationModelAvailabilityService, logsDebugContent: Bool = true) {
         self.availabilityService = availabilityService
+        self.logsDebugContent = logsDebugContent
     }
 
     func generateSuggestion(for request: SuggestionRequest) async throws -> SuggestionResult {
@@ -146,29 +150,31 @@ final class FoundationModelSuggestionEngine {
             let normalizedChars = normalizedSuggestion.count
             let latencyMs = Int(latency * 1000)
             let suppressionReason = normalization.suppression?.rawValue ?? "none"
-            CotabbyLogger.suggestion.debug(
-                "Foundation model generated",
-                metadata: baseMetadata.merging([
-                    "raw_chars": .stringConvertible(rawChars),
-                    "normalized_chars": .stringConvertible(normalizedChars),
-                    "suppression_reason": .string(suppressionReason),
-                    "latency_ms": .stringConvertible(latencyMs)
-                ]) { _, new in new }
-            )
-            CotabbyLogger.llmIO.debug(
-                "foundation_model generation",
-                metadata: baseMetadata.merging([
-                    "prompt": .string(prompt),
-                    "completion_raw": .string(rawSuggestion),
-                    "completion_normalized": .string(normalizedSuggestion),
-                    "prompt_bytes": .stringConvertible(prompt.utf8.count),
-                    "raw_chars": .stringConvertible(rawChars),
-                    "normalized_chars": .stringConvertible(normalizedChars),
-                    "suppression_reason": .string(suppressionReason),
-                    "latency_ms": .stringConvertible(latencyMs),
-                    "max_tokens": .stringConvertible(request.maxPredictionTokens)
-                ]) { _, new in new }
-            )
+            if logsDebugContent {
+                CotabbyLogger.suggestion.debug(
+                    "Foundation model generated",
+                    metadata: baseMetadata.merging([
+                        "raw_chars": .stringConvertible(rawChars),
+                        "normalized_chars": .stringConvertible(normalizedChars),
+                        "suppression_reason": .string(suppressionReason),
+                        "latency_ms": .stringConvertible(latencyMs)
+                    ]) { _, new in new }
+                )
+                CotabbyLogger.llmIO.debug(
+                    "foundation_model generation",
+                    metadata: baseMetadata.merging([
+                        "prompt": .string(prompt),
+                        "completion_raw": .string(rawSuggestion),
+                        "completion_normalized": .string(normalizedSuggestion),
+                        "prompt_bytes": .stringConvertible(prompt.utf8.count),
+                        "raw_chars": .stringConvertible(rawChars),
+                        "normalized_chars": .stringConvertible(normalizedChars),
+                        "suppression_reason": .string(suppressionReason),
+                        "latency_ms": .stringConvertible(latencyMs),
+                        "max_tokens": .stringConvertible(request.maxPredictionTokens)
+                    ]) { _, new in new }
+                )
+            }
             return SuggestionResult(
                 generation: request.generation,
                 rawText: rawSuggestion,

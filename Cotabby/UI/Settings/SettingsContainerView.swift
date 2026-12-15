@@ -30,6 +30,8 @@ struct SettingsContainerView: View {
     let clearEmojiHistory: () -> Void
     /// Owned by `CotabbyAppEnvironment`; the Context pane observes it for the Typing History section.
     let typingHistoryStore: TypingHistoryStore
+    /// Owned by `CotabbyAppEnvironment`; drives the isolated "Test My Writing" comparison surface.
+    let typingHistoryComparisonRunner: TypingHistoryComparisonRunner
     let onQuit: () -> Void
 
     @AppStorage("cotabbySettingsSelectedCategoryV2")
@@ -142,7 +144,11 @@ struct SettingsContainerView: View {
         case .writing:
             WritingPaneView(suggestionSettings: suggestionSettings)
         case .context:
-            ContextPaneView(suggestionSettings: suggestionSettings, typingHistory: typingHistoryStore)
+            ContextPaneView(
+                suggestionSettings: suggestionSettings,
+                typingHistory: typingHistoryStore,
+                typingHistoryComparisonRunner: typingHistoryComparisonRunner
+            )
         case .shortcuts:
             ShortcutsPaneView(suggestionSettings: suggestionSettings)
         case .apps:

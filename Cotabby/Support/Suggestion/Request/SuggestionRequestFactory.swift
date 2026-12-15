@@ -13,6 +13,11 @@ struct SuggestionRequestBuildResult: Equatable, Sendable {
     /// Keeping these together prevents preview text from drifting away from the chosen engine.
     let request: SuggestionRequest
     let promptPreview: String
+    /// The history example passages retained after prompt budgeting for the selected engine.
+    let retainedHistoryExamples: [String]
+    /// The history example passages retained inside `request.prompt` (used by llama directly and
+    /// by Apple Intelligence's llama fallback).
+    let basePromptRetainedHistoryExamples: [String]
 }
 
 /// Pure prompt-policy surface for the autocomplete pipeline.
@@ -109,7 +114,7 @@ enum SuggestionRequestFactory {
         // Custom instructions and persona condition the output rather than being obeyed. The
         // Foundation Models path builds its own messages from these same request fields, so this
         // prompt string is only consumed by the llama engine and the endpoint.
-        let prompt = BaseCompletionPromptRenderer.prompt(
+        let baseRender = BaseCompletionPromptRenderer.render(
             prefixText: prefixText,
             userName: userName,
             // The endpoint backend shares this renderer, but adding document-tail content to a
@@ -135,6 +140,7 @@ enum SuggestionRequestFactory {
                 maxPredictionTokens: maxPredictionTokens
             )
         )
+        let prompt = baseRender.prompt
 
         let request = SuggestionRequest(
             context: context,
@@ -163,9 +169,21 @@ enum SuggestionRequestFactory {
             wordRange: settings.effectiveWordRange
         )
 
+        let retainedHistoryExamples: [String]
+        switch settings.selectedEngine {
+        case .llamaOpenSource:
+            retainedHistoryExamples = baseRender.retainedHistoryExamples
+        case .appleIntelligence:
+            retainedHistoryExamples = activeHistoryExamples.filter { !$0.isEmpty }
+        case .openAICompatible:
+            retainedHistoryExamples = []
+        }
+
         return SuggestionRequestBuildResult(
             request: request,
-            promptPreview: promptPreview(for: request, selectedEngine: settings.selectedEngine)
+            promptPreview: promptPreview(for: request, selectedEngine: settings.selectedEngine),
+            retainedHistoryExamples: retainedHistoryExamples,
+            basePromptRetainedHistoryExamples: baseRender.retainedHistoryExamples
         )
     }
 

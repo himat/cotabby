@@ -22,8 +22,13 @@ nonisolated struct TypingHistoryQuery: Equatable, Sendable {
     /// step re-decodes the examples section and everything
     /// after it (~100 ms on a 4B-class model), so refreshing every 8 words throughout a long text
     /// was the most frequent cache miss left while typing.
+    static let defaultWordsPerBlock = 8
+
     static func stableText(
-        from precedingText: String, wordsPerBlock: Int = 8, laterWordsPerBlock: Int = 24, maxWords: Int = 48
+        from precedingText: String,
+        wordsPerBlock: Int = defaultWordsPerBlock,
+        laterWordsPerBlock: Int = 24,
+        maxWords: Int = 48
     ) -> String {
         let words = precedingText.split(whereSeparator: \.isWhitespace)
         let step = max(wordsPerBlock, laterWordsPerBlock)
@@ -85,11 +90,30 @@ nonisolated struct TypingHistoryIndex: Sendable {
         self.inverseDocumentFrequency = postings.mapValues { log((count + 1) / Double($0.count)) + 1 }
     }
 
-    /// A ranked match: the passage that would be shown, and the whole past text it came from so it
-    /// can be checked against the field as the field grows.
+    /// A ranked match: the bounded passage that would be shown, its boosted IDF score, and the whole
+    /// past text it came from so it can be checked against the field as the field grows.
     struct Candidate: Equatable, Sendable {
         let documentText: String
         let passage: String
+        let score: Double
+    }
+
+    /// The best `limit` passages among `candidates` that are not another version of the field's
+    /// own text, without repeats, preserving each passage's boosted IDF score.
+    static func scoredExamples(
+        from candidates: [Candidate],
+        currentFieldText: String,
+        limit: Int = 2
+    ) -> [TypingHistoryRetrievedExample] {
+        let currentTail = tail(of: currentFieldText)
+        var examples: [TypingHistoryRetrievedExample] = []
+        var seenPassages: Set<String> = []
+        for candidate in candidates where examples.count < limit {
+            if isSameDocument(candidate.documentText, currentText: currentFieldText, currentTail: currentTail) { continue }
+            if !seenPassages.insert(candidate.passage).inserted { continue }
+            examples.append(TypingHistoryRetrievedExample(passage: candidate.passage, score: candidate.score))
+        }
+        return examples
     }
 
     /// The best `limit` passages among `candidates` that are not another version of the field's
@@ -99,14 +123,66 @@ nonisolated struct TypingHistoryIndex: Sendable {
     /// re-run this cheap check on every keystroke: the field's text grows inside a block, and a
     /// passage it now contains would only teach the model to echo the user's draft.
     static func examples(from candidates: [Candidate], currentFieldText: String, limit: Int = 2) -> [String] {
-        let currentTail = tail(of: currentFieldText)
-        var passages: [String] = []
-        for candidate in candidates where passages.count < limit {
-            if isSameDocument(candidate.documentText, currentText: currentFieldText, currentTail: currentTail) { continue }
-            if passages.contains(candidate.passage) { continue }
-            passages.append(candidate.passage)
+        scoredExamples(from: candidates, currentFieldText: currentFieldText, limit: limit).map(\.passage)
+    }
+
+    /// Read-only inspection of example retrieval for a prefix, reusing the exact live block-query
+    /// rule, boosted IDF scoring, self-match filtering, and passage deduplication. Returns up to
+    /// `limit` bounded passages (never full records) plus short-prefix metadata when fewer than
+    /// `TypingHistoryQuery.defaultWordsPerBlock` words were provided with no window title.
+    func inspectExamples(
+        for precedingText: String,
+        bundleIdentifier: String = "",
+        domain: String? = nil,
+        windowTitle: String? = nil,
+        limit: Int = 2,
+        maxCharacters: Int = 320
+    ) -> TypingHistoryExampleInspection {
+        let prefixWordCount = precedingText.split(whereSeparator: \.isWhitespace).count
+        let stableText = TypingHistoryQuery.stableText(from: precedingText)
+        let trimmedTitle = (windowTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stableText.isEmpty || !trimmedTitle.isEmpty else {
+            return TypingHistoryExampleInspection(
+                examples: [],
+                prefixWordCount: prefixWordCount,
+                minimumWordsForRetrieval: TypingHistoryQuery.defaultWordsPerBlock,
+                isPrefixTooShortForExamples: true
+            )
         }
-        return passages
+        let queryText = [stableText, trimmedTitle].joined(separator: " ")
+        let matched = candidates(
+            for: TypingHistoryQuery(
+                text: queryText,
+                bundleIdentifier: bundleIdentifier,
+                domain: domain,
+                currentFieldText: precedingText
+            ),
+            maxCharacters: maxCharacters
+        )
+        let examples = Self.scoredExamples(from: matched, currentFieldText: precedingText, limit: limit)
+        return TypingHistoryExampleInspection(
+            examples: examples,
+            prefixWordCount: prefixWordCount,
+            minimumWordsForRetrieval: TypingHistoryQuery.defaultWordsPerBlock,
+            isPrefixTooShortForExamples: false
+        )
+    }
+
+    /// Produces the same short-prefix inspection metadata when no index is built yet (for example
+    /// while history is empty or still loading).
+    static func emptyExampleInspection(
+        for precedingText: String,
+        windowTitle: String? = nil
+    ) -> TypingHistoryExampleInspection {
+        let prefixWordCount = precedingText.split(whereSeparator: \.isWhitespace).count
+        let stableText = TypingHistoryQuery.stableText(from: precedingText)
+        let trimmedTitle = (windowTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return TypingHistoryExampleInspection(
+            examples: [],
+            prefixWordCount: prefixWordCount,
+            minimumWordsForRetrieval: TypingHistoryQuery.defaultWordsPerBlock,
+            isPrefixTooShortForExamples: stableText.isEmpty && trimmedTitle.isEmpty
+        )
     }
 
     /// Ranks past writing against the query and returns the best `maxCandidates` matches with their
@@ -139,12 +215,12 @@ nonisolated struct TypingHistoryIndex: Sendable {
             .sorted { $0.1 > $1.1 }
 
         var candidates: [Candidate] = []
-        for (documentID, _) in ranked {
+        for (documentID, score) in ranked {
             let text = documents[Int(documentID)].text
             if Self.isEarlierVersion(text, of: query.currentFieldText) { continue }
             let passage = Self.bestPassage(in: text, terms: queryTerms, maxCharacters: maxCharacters)
             guard !passage.isEmpty else { continue }
-            candidates.append(Candidate(documentText: text, passage: passage))
+            candidates.append(Candidate(documentText: text, passage: passage, score: score))
             if candidates.count == maxCandidates { break }
         }
         return candidates

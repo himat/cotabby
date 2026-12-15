@@ -26,6 +26,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     private let onShowWelcome: () -> Void
     private let clearEmojiHistory: () -> Void
     private let typingHistoryStore: TypingHistoryStore
+    private let typingHistoryComparisonRunner: TypingHistoryComparisonRunner
 
     private var settingsWindowController: NSWindowController?
 
@@ -51,7 +52,8 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         systemMetricsStore: SystemMetricsStore,
         onShowWelcome: @escaping () -> Void,
         clearEmojiHistory: @escaping () -> Void,
-        typingHistoryStore: TypingHistoryStore
+        typingHistoryStore: TypingHistoryStore,
+        typingHistoryComparisonRunner: TypingHistoryComparisonRunner
     ) {
         self.appUpdateManager = appUpdateManager
         self.permissionManager = permissionManager
@@ -68,6 +70,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         self.onShowWelcome = onShowWelcome
         self.clearEmojiHistory = clearEmojiHistory
         self.typingHistoryStore = typingHistoryStore
+        self.typingHistoryComparisonRunner = typingHistoryComparisonRunner
     }
 
     /// Shows the settings window, reusing the existing instance if it is already open.
@@ -104,6 +107,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
                     onShowWelcome: onShowWelcome,
                     clearEmojiHistory: clearEmojiHistory,
                     typingHistoryStore: typingHistoryStore,
+                    typingHistoryComparisonRunner: typingHistoryComparisonRunner,
                     onQuit: { NSApplication.shared.terminate(nil) }
                 )
             )
@@ -150,6 +154,9 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         }
 
         if closingWindow == settingsWindowController?.window {
+            // Stop any in-flight Settings comparison decode immediately so LlamaRuntimeCore's
+            // single sequence slot is free as soon as the user returns to another app.
+            typingHistoryComparisonRunner.cancel()
             settingsWindowController = nil
             // Drop back to a menu-bar-only app so the Dock tile and switcher entry disappear. The
             // status item, input monitor, and focus tracking are independent of activation policy.

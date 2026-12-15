@@ -24,6 +24,8 @@ struct ContextPaneView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     /// Owned by `CotabbyAppEnvironment`; drives the Typing History section.
     @ObservedObject var typingHistory: TypingHistoryStore
+    /// Owned by `CotabbyAppEnvironment`; runs isolated "Test My Writing" history comparisons.
+    @ObservedObject var typingHistoryComparisonRunner: TypingHistoryComparisonRunner
 
     private static let previewEditorMinHeight: CGFloat = 132
     private static let extendedContextEditorMinHeight: CGFloat = 220
@@ -33,7 +35,11 @@ struct ContextPaneView: View {
             livePreviewSection
             extendedContextSection
             howThisIsUsedSection
-            TypingHistorySectionView(store: typingHistory)
+            TypingHistorySectionView(
+                store: typingHistory,
+                suggestionSettings: suggestionSettings,
+                comparisonRunner: typingHistoryComparisonRunner
+            )
         }
     }
 

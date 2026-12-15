@@ -102,10 +102,11 @@ enum FoundationModelPromptRenderer {
             return "Continue the text at the caret using a short inline completion."
         }
 
-        var sections = [
-            "Screen context:",
-            "User is on \(request.context.applicationName)."
-        ]
+        var sections: [String] = []
+        if !request.context.applicationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            sections.append("Screen context:")
+            sections.append("User is on \(request.context.applicationName).")
+        }
 
         // Per-app tone hint lives in the per-request prompt, not the session instructions, so it
         // can vary as the user switches apps without invalidating the cached instruction prefix.
@@ -142,20 +143,20 @@ enum FoundationModelPromptRenderer {
         // The framing says what they are for so the chat-tuned model borrows wording, not content.
         let examples = request.historyExamples.filter { !$0.isEmpty }
         if !examples.isEmpty {
-            sections.append("")
+            if !sections.isEmpty { sections.append("") }
             sections.append("Earlier writing by the same user, to match their wording (do not repeat it):")
             sections.append(contentsOf: examples.map { "\"\($0)\"" })
         }
 
         if let clipboardContext = request.clipboardContext,
            !clipboardContext.isEmpty {
-            sections.append("")
+            if !sections.isEmpty { sections.append("") }
             sections.append("User's clipboard:")
             sections.append(clipboardContext)
         }
 
+        if !sections.isEmpty { sections.append("") }
         sections.append(contentsOf: [
-            "",
             "Text before the caret:",
             prefixText
         ])

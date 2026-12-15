@@ -10,12 +10,17 @@ import Logging
 @MainActor
 final class LlamaSuggestionEngine {
     private let runtimeManager: LlamaRuntimeGenerating
+    /// When false, suppresses debug-content logging (`CotabbyLogger.llmIO`) so isolated surfaces
+    /// such as Settings' "Test My Writing" comparison never write user test prefixes or retrieved
+    /// history passages into debug JSONL logs.
+    private let logsDebugContent: Bool
     /// The focus-time warmup in flight, if any. A real generation cancels it on entry so it never
     /// queues behind a warmup for a prompt the user has already typed past.
     private var inflightPrewarmTask: Task<Void, Never>?
 
-    init(runtimeManager: LlamaRuntimeGenerating) {
+    init(runtimeManager: LlamaRuntimeGenerating, logsDebugContent: Bool = true) {
         self.runtimeManager = runtimeManager
+        self.logsDebugContent = logsDebugContent
     }
 
     /// Shipped confidence floor (mean per-token log-probability). -infinity disables the gate AND
@@ -164,31 +169,33 @@ final class LlamaSuggestionEngine {
             // nothing from one a filter dropped — the join key for judging decode quality on device.
             let suppressionReason = normalization.suppression?.rawValue ?? "none"
             let averageLogprobDescription = output.averageLogprob.map { String(format: "%.3f", $0) } ?? "off"
-            CotabbyLogger.suggestion.debug(
-                "Llama generated",
-                metadata: baseMetadata.merging([
-                    "raw_chars": .stringConvertible(rawChars),
-                    "normalized_chars": .stringConvertible(normalizedChars),
-                    "suppression_reason": .string(suppressionReason),
-                    "avg_logprob": .string(averageLogprobDescription),
-                    "latency_ms": .stringConvertible(latencyMs)
-                ]) { _, new in new }
-            )
-            CotabbyLogger.llmIO.debug(
-                "llama generation",
-                metadata: baseMetadata.merging([
-                    "prompt": .string(request.prompt),
-                    "completion_raw": .string(rawSuggestion),
-                    "completion_normalized": .string(normalizedSuggestion),
-                    "prompt_bytes": .stringConvertible(request.prompt.utf8.count),
-                    "raw_chars": .stringConvertible(rawChars),
-                    "normalized_chars": .stringConvertible(normalizedChars),
-                    "suppression_reason": .string(suppressionReason),
-                    "avg_logprob": .string(averageLogprobDescription),
-                    "latency_ms": .stringConvertible(latencyMs),
-                    "max_tokens": .stringConvertible(request.maxPredictionTokens)
-                ]) { _, new in new }
-            )
+            if logsDebugContent {
+                CotabbyLogger.suggestion.debug(
+                    "Llama generated",
+                    metadata: baseMetadata.merging([
+                        "raw_chars": .stringConvertible(rawChars),
+                        "normalized_chars": .stringConvertible(normalizedChars),
+                        "suppression_reason": .string(suppressionReason),
+                        "avg_logprob": .string(averageLogprobDescription),
+                        "latency_ms": .stringConvertible(latencyMs)
+                    ]) { _, new in new }
+                )
+                CotabbyLogger.llmIO.debug(
+                    "llama generation",
+                    metadata: baseMetadata.merging([
+                        "prompt": .string(request.prompt),
+                        "completion_raw": .string(rawSuggestion),
+                        "completion_normalized": .string(normalizedSuggestion),
+                        "prompt_bytes": .stringConvertible(request.prompt.utf8.count),
+                        "raw_chars": .stringConvertible(rawChars),
+                        "normalized_chars": .stringConvertible(normalizedChars),
+                        "suppression_reason": .string(suppressionReason),
+                        "avg_logprob": .string(averageLogprobDescription),
+                        "latency_ms": .stringConvertible(latencyMs),
+                        "max_tokens": .stringConvertible(request.maxPredictionTokens)
+                    ]) { _, new in new }
+                )
+            }
             return SuggestionResult(
                 generation: request.generation,
                 rawText: rawSuggestion,
