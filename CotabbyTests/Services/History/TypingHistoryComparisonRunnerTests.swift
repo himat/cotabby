@@ -101,12 +101,12 @@ final class TypingHistoryComparisonRunnerTests: XCTestCase {
     private func makeRunner(
         store: TypingHistoryStore,
         settings: SuggestionSettingsModel,
-        llama: RecordingSuggestionEngine = RecordingSuggestionEngine(),
-        foundation: RecordingSuggestionEngine = RecordingSuggestionEngine(),
+        llama: RecordingSuggestionEngine? = nil,
+        foundation: RecordingSuggestionEngine? = nil,
         configuration: SuggestionConfiguration = .standard
     ) -> (TypingHistoryComparisonRunner, RecordingSuggestionEngine, RecordingSuggestionEngine) {
-        let retainedLlama = TestLifetime.retain(llama)
-        let retainedFoundation = TestLifetime.retain(foundation)
+        let retainedLlama = TestLifetime.retain(llama ?? RecordingSuggestionEngine())
+        let retainedFoundation = TestLifetime.retain(foundation ?? RecordingSuggestionEngine())
         let runner = TestLifetime.retain(
             TypingHistoryComparisonRunner(
                 typingHistoryStore: store,

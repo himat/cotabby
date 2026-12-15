@@ -136,18 +136,31 @@ final class TypingHistoryPhrasePredictorTests: XCTestCase {
     }
 
     func test_inspectContinuation_reportsTwoWordBackoffLookupKind() {
-        let history = (0..<6).map { "Topic number \($0) is done.\nKind regards,\nSenad" }
-        let multiLine = TypingHistoryPhrasePredictor.Limits(maxWords: 12, allowsNewlines: true)
+        let history = (0..<6).map { "Topic number \($0) is done. Best regards, Senad" }
 
-        let match = predictor(history).inspectContinuation(
+        let boundaryMatch = predictor(history).inspectContinuation(
+            after: "Something never seen before. Best regards, ",
+            limits: limits
+        )
+
+        XCTAssertEqual(boundaryMatch?.continuation, "Senad")
+        XCTAssertEqual(boundaryMatch?.leadingLookupKind, .twoWord)
+        XCTAssertEqual(boundaryMatch?.leadingMatchCount, 6)
+        XCTAssertEqual(boundaryMatch?.leadingEligibleTotal, 6)
+
+        // Without trailing whitespace the last token ("regards,") is treated as a partial-word
+        // filter against the 2-word backoff context ("\n", "Kind").
+        let multiLineHistory = (0..<6).map { "Topic number \($0) is done.\nKind regards,\nSenad" }
+        let multiLine = TypingHistoryPhrasePredictor.Limits(maxWords: 12, allowsNewlines: true)
+        let partialMatch = predictor(multiLineHistory).inspectContinuation(
             after: "Something never seen before.\nKind regards,",
             limits: multiLine
         )
 
-        XCTAssertEqual(match?.continuation, "\nSenad")
-        XCTAssertEqual(match?.leadingLookupKind, .twoWord)
-        XCTAssertEqual(match?.leadingMatchCount, 6)
-        XCTAssertEqual(match?.leadingEligibleTotal, 6)
+        XCTAssertEqual(partialMatch?.continuation, "\nSenad")
+        XCTAssertEqual(partialMatch?.leadingLookupKind, .twoWordPartial)
+        XCTAssertEqual(partialMatch?.leadingMatchCount, 6)
+        XCTAssertEqual(partialMatch?.leadingEligibleTotal, 6)
     }
 
     func test_inspectContinuation_reportsPartialWordLookupKindAndEligibleTotal() {
