@@ -108,18 +108,10 @@ final class CotabbyAppEnvironment {
             // complete inside its own UI; the focus tracker recognises it by this AX identifier.
             selfCaptureAllowedElementIdentifier: ContextLivePreview.accessibilityIdentifier,
             isCaptureSuppressedForBundle: { bundleIdentifier in
-                guard suggestionSettings.isGloballyEnabled,
-                      !suggestionSettings.isTemporarilyPaused
-                else { return true }
-                if let bundleIdentifier,
-                   suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleIdentifier) {
-                    return true
-                }
-                if !suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: bundleIdentifier) {
-                    return true
-                }
-                return calendarAccessibilityCaptureGuard.shouldSuppressCapture(
-                    for: bundleIdentifier
+                Self.isCaptureSuppressed(
+                    for: bundleIdentifier,
+                    suggestionSettings: suggestionSettings,
+                    calendarAccessibilityCaptureGuard: calendarAccessibilityCaptureGuard
                 )
             }
         )
@@ -127,26 +119,11 @@ final class CotabbyAppEnvironment {
         // evaluate against the previous app's identity until the next AX poll fires. This
         // is the same race the downstream evaluator already has — not a new regression.
         inputMonitor.shouldProcessEventsProvider = { [weak focusModel] in
-            guard suggestionSettings.isGloballyEnabled,
-                  !suggestionSettings.isTemporarilyPaused
-            else { return false }
-            guard let snapshot = focusModel?.snapshot else {
-                return suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: nil)
-            }
-            if calendarAccessibilityCaptureGuard.shouldSuppressCapture(
-                for: snapshot.bundleIdentifier
-            ) {
-                return false
-            }
-            if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier) { return false }
-            if let bundleID = snapshot.bundleIdentifier,
-               suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleID) {
-                return false
-            }
-            if !suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: snapshot.bundleIdentifier) {
-                return false
-            }
-            return true
+            Self.shouldProcessEvents(
+                snapshot: focusModel?.snapshot,
+                suggestionSettings: suggestionSettings,
+                calendarAccessibilityCaptureGuard: calendarAccessibilityCaptureGuard
+            )
         }
         // Resolve against the latest focus snapshot so each keystroke uses that app's binding.
         // The snapshot can briefly lag a fast switch, matching the evaluator race above.
@@ -474,6 +451,53 @@ final class CotabbyAppEnvironment {
 
         observePowerSourceProfileSwitching()
         observeOpenAICompatibleSelection()
+    }
+
+    /// Suppresses deep Accessibility capture whenever Cotabby is off, paused, disabled for the
+    /// bundle, has no active accept shortcut for the bundle, or is yielding to Calendar's
+    /// date/time editor. Extracted from `init` to keep initializer complexity bounded.
+    private static func isCaptureSuppressed(
+        for bundleIdentifier: String?,
+        suggestionSettings: SuggestionSettingsModel,
+        calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
+    ) -> Bool {
+        guard suggestionSettings.isGloballyEnabled,
+              !suggestionSettings.isTemporarilyPaused
+        else { return true }
+        if let bundleIdentifier,
+           suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleIdentifier) {
+            return true
+        }
+        if !suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: bundleIdentifier) {
+            return true
+        }
+        return calendarAccessibilityCaptureGuard.shouldSuppressCapture(for: bundleIdentifier)
+    }
+
+    /// Short-circuits global keystroke classification when Cotabby cannot act in the focused app.
+    /// Extracted from `init` to keep initializer complexity bounded.
+    private static func shouldProcessEvents(
+        snapshot: FocusSnapshot?,
+        suggestionSettings: SuggestionSettingsModel,
+        calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
+    ) -> Bool {
+        guard suggestionSettings.isGloballyEnabled,
+              !suggestionSettings.isTemporarilyPaused
+        else { return false }
+        guard let snapshot else {
+            return suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: nil)
+        }
+        if calendarAccessibilityCaptureGuard.shouldSuppressCapture(for: snapshot.bundleIdentifier) {
+            return false
+        }
+        if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier) {
+            return false
+        }
+        if let bundleID = snapshot.bundleIdentifier,
+           suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleID) {
+            return false
+        }
+        return suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: snapshot.bundleIdentifier)
     }
 
     /// Applies the user's per-power-source profile (engine + model) whenever anything that could
