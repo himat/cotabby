@@ -123,6 +123,25 @@ final class SuggestionCoordinatorLifecycleTests: SuggestionCoordinatorRigTestCas
                     isLowPowerModeAutoDisableEnabled: true,
                     debounceMilliseconds: 1
                 )
+            ),
+            DisablingChange(
+                name: "no accept shortcut in focused app",
+                lowPowerModeEnabled: false,
+                snapshot: CotabbyTestFixtures.settingsSnapshot(
+                    debounceMilliseconds: 1,
+                    acceptShortcutAvailability: AcceptShortcutAvailability(
+                        hasGlobalAcceptShortcut: true,
+                        overridingBundleIdentifiers: ["com.example.TestApp"]
+                    )
+                )
+            ),
+            DisablingChange(
+                name: "both global accept shortcuts unbound",
+                lowPowerModeEnabled: false,
+                snapshot: CotabbyTestFixtures.settingsSnapshot(
+                    debounceMilliseconds: 1,
+                    acceptShortcutAvailability: .noApps
+                )
             )
         ]
 
@@ -142,6 +161,29 @@ final class SuggestionCoordinatorLifecycleTests: SuggestionCoordinatorRigTestCas
             // The obsolete visual context is still torn down.
             XCTAssertEqual(rig.visualContext.cancelCount, 1, testCase.name)
         }
+    }
+
+    func test_settingsChange_disablingAcceptShortcutImmediatelyClearsVisibleGhostText() {
+        let rig = retained(makeCoordinatorRig())
+        startVisibleSession(in: rig)
+        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
+        XCTAssertNotNil(rig.interactionState.activeSession)
+
+        let noAcceptForFocusedApp = CotabbyTestFixtures.settingsSnapshot(
+            debounceMilliseconds: 1,
+            acceptShortcutAvailability: AcceptShortcutAvailability(
+                hasGlobalAcceptShortcut: true,
+                overridingBundleIdentifiers: ["com.example.TestApp"]
+            )
+        )
+        rig.coordinator.handleSuggestionSettingsChange(noAcceptForFocusedApp)
+
+        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
+        XCTAssertNil(rig.interactionState.activeSession)
+        XCTAssertEqual(rig.coordinator.state, .idle)
+        XCTAssertEqual(rig.visualContext.cancelCount, 1)
+        XCTAssertTrue(rig.visualContext.startedSessions.isEmpty)
+        XCTAssertEqual(rig.inputMonitor.acceptInterceptionRequests.last, false)
     }
 
     // MARK: - Visual refresh authorization

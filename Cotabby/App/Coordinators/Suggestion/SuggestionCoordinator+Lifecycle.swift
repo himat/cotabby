@@ -63,6 +63,7 @@ extension SuggestionCoordinator {
         cancelPredictionWork()
         resetCachedGenerationContext()
         retireSuggestion(reason: "Overlay hidden because autocomplete settings changed.", clearDiagnostics: true)
+        releasePostExhaustionAcceptanceWindow()
 
         // Cancel any obsolete context, then restart only when the subsystem is not disabled.
         visualContextCoordinator.cancel()

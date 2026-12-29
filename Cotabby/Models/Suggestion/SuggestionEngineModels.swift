@@ -198,6 +198,10 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// double tap lives in the global Accept Entire Suggestion slot, and an app's own binding
     /// replaces that slot there, so these apps never treat a double tap as accept-all.
     let fullAcceptanceOverrideBundleIdentifiers: Set<String>
+    /// Whether each app has at least one effective accept shortcut (word/phrase accept or
+    /// one-press full accept). Used by `SuggestionAvailabilityEvaluator` so Cotabby never renders
+    /// un-acceptable ghost text or captures OCR in an app whose accept shortcuts are all unbound.
+    let acceptShortcutAvailability: AcceptShortcutAvailability
 
     /// Single chokepoint that picks between the preset's range and the user's custom range.
     /// Every downstream consumer (token-budget math, prompt-instruction text, UI labels in the
@@ -214,5 +218,10 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
         guard doubleTapAcceptsEntireSuggestion else { return false }
         guard let bundleIdentifier else { return true }
         return !fullAcceptanceOverrideBundleIdentifiers.contains(bundleIdentifier)
+    }
+
+    /// Whether the app with `bundleIdentifier` has at least one bound accept shortcut.
+    func hasAcceptShortcut(forBundleIdentifier bundleIdentifier: String?) -> Bool {
+        acceptShortcutAvailability.hasAcceptShortcut(forBundleIdentifier: bundleIdentifier)
     }
 }

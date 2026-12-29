@@ -181,4 +181,64 @@ final class AcceptanceShortcutsTests: XCTestCase {
         XCTAssertEqual(shortcuts(.key(grave)).doubleTapRecordingKey, tab)
         XCTAssertNil(AcceptanceShortcuts(acceptWord: .unbound, acceptEntireSuggestion: .key(grave)).doubleTapRecordingKey)
     }
+
+    // MARK: - AcceptShortcutAvailability
+
+    func test_acceptShortcutAvailability_tracksAppsDisabledAgainstGlobalShortcuts() {
+        let roam = PerAppShortcutOverride(
+            bundleIdentifier: "com.roamresearch.desktop",
+            displayName: "Roam Research",
+            acceptance: .unbound,
+            fullAcceptance: nil
+        )
+        let availability = AcceptShortcutAvailability(
+            globalAccept: tab,
+            globalFullAccept: .doubleTapOfAcceptWord,
+            overrides: [roam]
+        )
+
+        XCTAssertTrue(availability.hasGlobalAcceptShortcut)
+        XCTAssertEqual(availability.overridingBundleIdentifiers, ["com.roamresearch.desktop"])
+        XCTAssertFalse(availability.hasAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+        XCTAssertTrue(availability.hasAcceptShortcut(forBundleIdentifier: "com.apple.Notes"))
+        XCTAssertTrue(availability.hasAcceptShortcut(forBundleIdentifier: nil))
+        XCTAssertTrue(availability.hasAcceptShortcut(forBundleIdentifier: ""))
+    }
+
+    func test_acceptShortcutAvailability_tracksAppsWithCustomKeyWhenGlobalShortcutsAreUnbound() {
+        let rightArrow = ShortcutBinding(keyCode: 124, modifiers: [], label: "→")
+        let roam = PerAppShortcutOverride(
+            bundleIdentifier: "com.roamresearch.desktop",
+            displayName: "Roam Research",
+            acceptance: rightArrow,
+            fullAcceptance: nil
+        )
+        let availability = AcceptShortcutAvailability(
+            globalAccept: .unbound,
+            globalFullAccept: .unbound,
+            overrides: [roam]
+        )
+
+        XCTAssertFalse(availability.hasGlobalAcceptShortcut)
+        XCTAssertEqual(availability.overridingBundleIdentifiers, ["com.roamresearch.desktop"])
+        XCTAssertTrue(availability.hasAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+        XCTAssertFalse(availability.hasAcceptShortcut(forBundleIdentifier: "com.apple.Notes"))
+        XCTAssertFalse(availability.hasAcceptShortcut(forBundleIdentifier: nil))
+    }
+
+    func test_acceptShortcutAvailability_isUnchangedWhenRebindingOneActiveKeyToAnother() {
+        let withTab = AcceptShortcutAvailability(
+            globalAccept: tab,
+            globalFullAccept: .unbound,
+            overrides: []
+        )
+        let withOptionTab = AcceptShortcutAvailability(
+            globalAccept: optionTab,
+            globalFullAccept: .unbound,
+            overrides: []
+        )
+
+        XCTAssertEqual(withTab, withOptionTab)
+        XCTAssertEqual(withTab, .allApps)
+    }
 }

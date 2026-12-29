@@ -443,7 +443,8 @@ final class TypingHistoryComparisonRunner: ObservableObject {
             automaticallyFixTypos: live.automaticallyFixTypos,
             doubleTapAcceptsEntireSuggestion: live.doubleTapAcceptsEntireSuggestion,
             tabLeavesSingleLineFields: live.tabLeavesSingleLineFields,
-            fullAcceptanceOverrideBundleIdentifiers: live.fullAcceptanceOverrideBundleIdentifiers
+            fullAcceptanceOverrideBundleIdentifiers: live.fullAcceptanceOverrideBundleIdentifiers,
+            acceptShortcutAvailability: live.acceptShortcutAvailability
         )
     }
 

@@ -15,6 +15,7 @@ enum SuggestionAvailabilityEvaluator {
         disabledAppBundleIdentifiers: Set<String> = [],
         disabledDomains: Set<String> = [],
         suggestInIntegratedTerminals: Bool = false,
+        acceptShortcutAvailability: AcceptShortcutAvailability = .allApps,
         accessibilityGranted: Bool,
         focusSnapshot: FocusSnapshot,
         checkCapability: Bool = true
@@ -38,6 +39,13 @@ enum SuggestionAvailabilityEvaluator {
             focusSnapshot: focusSnapshot
         ) {
             return reason
+        }
+
+        if !acceptShortcutAvailability.hasAcceptShortcut(forBundleIdentifier: focusSnapshot.bundleIdentifier) {
+            if acceptShortcutAvailability.hasGlobalAcceptShortcut, focusSnapshot.bundleIdentifier != nil {
+                return "No accept shortcut is enabled in \(focusSnapshot.applicationName)."
+            }
+            return "No accept shortcut is configured."
         }
 
         guard accessibilityGranted else {
@@ -76,6 +84,7 @@ enum SuggestionAvailabilityEvaluator {
         disabledAppBundleIdentifiers: Set<String> = [],
         disabledDomains: Set<String> = [],
         suggestInIntegratedTerminals: Bool = false,
+        acceptShortcutAvailability: AcceptShortcutAvailability = .allApps,
         accessibilityGranted: Bool,
         screenRecordingGranted: Bool,
         focusSnapshot: FocusSnapshot,
@@ -97,6 +106,7 @@ enum SuggestionAvailabilityEvaluator {
             disabledAppBundleIdentifiers: disabledAppBundleIdentifiers,
             disabledDomains: disabledDomains,
             suggestInIntegratedTerminals: suggestInIntegratedTerminals,
+            acceptShortcutAvailability: acceptShortcutAvailability,
             accessibilityGranted: accessibilityGranted,
             focusSnapshot: focusSnapshot,
             checkCapability: false
@@ -121,6 +131,7 @@ enum SuggestionAvailabilityEvaluator {
         disabledAppBundleIdentifiers: Set<String> = [],
         disabledDomains: Set<String> = [],
         suggestInIntegratedTerminals: Bool = false,
+        acceptShortcutAvailability: AcceptShortcutAvailability = .allApps,
         accessibilityGranted: Bool,
         screenRecordingGranted: Bool,
         focusSnapshot: FocusSnapshot,
@@ -144,6 +155,7 @@ enum SuggestionAvailabilityEvaluator {
             disabledAppBundleIdentifiers: disabledAppBundleIdentifiers,
             disabledDomains: disabledDomains,
             suggestInIntegratedTerminals: suggestInIntegratedTerminals,
+            acceptShortcutAvailability: acceptShortcutAvailability,
             accessibilityGranted: accessibilityGranted,
             screenRecordingGranted: screenRecordingGranted,
             focusSnapshot: focusSnapshot,

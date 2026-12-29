@@ -94,6 +94,13 @@ struct ShortcutsPaneView: View {
                 }
                 .settingsItem(.acceptEntireSuggestion)
 
+                if !suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: nil) {
+                    Text("Suggestions are paused while both accept shortcuts are unbound, except "
+                        + "in apps with their own shortcut in the Apps pane.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 // Forms: with Accept Word on plain Tab, a visible suggestion otherwise traps Tab in
                 // name, address, and search inputs. Only plain Tab is affected; other keys still accept.
                 // Stays editable while a double tap accepts everything: that mode only pauses it in

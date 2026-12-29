@@ -273,6 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard settings.isGloballyEnabled,
               !settings.isTemporarilyPaused,
               !settings.disabledAppBundleIdentifiers.contains(snapshot.bundleIdentifier ?? ""),
+              settings.hasAcceptShortcut(forBundleIdentifier: snapshot.bundleIdentifier),
               case .supported = snapshot.capability,
               let context = snapshot.context
         else {

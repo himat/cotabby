@@ -60,7 +60,7 @@ extension ShortcutResolver.ResolvedBinding {
 /// On disk the slot is still two facts (the one-press key triple and a double-tap flag), which
 /// `SuggestionSettingsStore` decodes with `init(keyBinding:doubleTap:)` and re-encodes through
 /// `keyBinding` and `isDoubleTap`.
-enum FullAcceptanceShortcut: Equatable {
+enum FullAcceptanceShortcut: Equatable, Sendable {
     case unbound
     /// A one-press key. Always a bound binding; "no key" is `.unbound`.
     case key(SuggestionShortcutBindingSettings)
@@ -200,5 +200,79 @@ struct AcceptanceShortcuts: Equatable {
 
     mutating func clearAcceptEntireSuggestion() {
         acceptEntireSuggestion = .unbound
+    }
+}
+
+/// Compact summary of whether each app has at least one effective accept shortcut.
+///
+/// Carried on `SuggestionSettingsSnapshot` instead of raw key codes or labels so rebinding an
+/// active key (e.g. Tab to Option-Tab) leaves the snapshot equal and avoids resetting active
+/// suggestions or visual context, while crossing the bound/unbound boundary globally or for any
+/// app produces a distinct snapshot so the coordinator immediately tears down or resumes.
+struct AcceptShortcutAvailability: Equatable, Sendable {
+    /// Whether apps without a per-app shortcut override have an active accept shortcut.
+    let hasGlobalAcceptShortcut: Bool
+    /// Bundle identifiers whose effective availability flips `hasGlobalAcceptShortcut`:
+    /// apps with no active accept key when global shortcuts exist, or apps with a custom accept
+    /// key when both global shortcuts are unbound.
+    let overridingBundleIdentifiers: Set<String>
+
+    /// Every app has an active accept shortcut (the factory default).
+    static let allApps = AcceptShortcutAvailability(
+        hasGlobalAcceptShortcut: true,
+        overridingBundleIdentifiers: []
+    )
+
+    /// No app has an active accept shortcut.
+    static let noApps = AcceptShortcutAvailability(
+        hasGlobalAcceptShortcut: false,
+        overridingBundleIdentifiers: []
+    )
+
+    init(
+        hasGlobalAcceptShortcut: Bool,
+        overridingBundleIdentifiers: Set<String> = []
+    ) {
+        self.hasGlobalAcceptShortcut = hasGlobalAcceptShortcut
+        self.overridingBundleIdentifiers = overridingBundleIdentifiers
+    }
+
+    init(
+        globalAccept: SuggestionShortcutBindingSettings,
+        globalFullAccept: FullAcceptanceShortcut,
+        overrides: [PerAppShortcutOverride]
+    ) {
+        let hasGlobal = ShortcutResolver.hasAcceptShortcut(
+            frontmostBundleIdentifier: nil,
+            overrides: [],
+            globalAccept: globalAccept,
+            globalFullAccept: globalFullAccept
+        )
+        var flippingBundles = Set<String>()
+        for bundleIdentifier in Set(overrides.map(\.bundleIdentifier)) where !bundleIdentifier.isEmpty {
+            let hasAppAccept = ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: bundleIdentifier,
+                overrides: overrides,
+                globalAccept: globalAccept,
+                globalFullAccept: globalFullAccept
+            )
+            if hasAppAccept != hasGlobal {
+                flippingBundles.insert(bundleIdentifier)
+            }
+        }
+        self.hasGlobalAcceptShortcut = hasGlobal
+        self.overridingBundleIdentifiers = flippingBundles
+    }
+
+    /// Whether the app with `bundleIdentifier` has at least one bound accept shortcut.
+    /// A `nil` or empty bundle identifier inherits the global availability, matching
+    /// `ShortcutResolver`.
+    func hasAcceptShortcut(forBundleIdentifier bundleIdentifier: String?) -> Bool {
+        guard let bundleIdentifier, !bundleIdentifier.isEmpty else {
+            return hasGlobalAcceptShortcut
+        }
+        return overridingBundleIdentifiers.contains(bundleIdentifier)
+            ? !hasGlobalAcceptShortcut
+            : hasGlobalAcceptShortcut
     }
 }

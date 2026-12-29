@@ -115,6 +115,9 @@ final class CotabbyAppEnvironment {
                    suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleIdentifier) {
                     return true
                 }
+                if !suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: bundleIdentifier) {
+                    return true
+                }
                 return calendarAccessibilityCaptureGuard.shouldSuppressCapture(
                     for: bundleIdentifier
                 )
@@ -127,7 +130,9 @@ final class CotabbyAppEnvironment {
             guard suggestionSettings.isGloballyEnabled,
                   !suggestionSettings.isTemporarilyPaused
             else { return false }
-            guard let snapshot = focusModel?.snapshot else { return true }
+            guard let snapshot = focusModel?.snapshot else {
+                return suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: nil)
+            }
             if calendarAccessibilityCaptureGuard.shouldSuppressCapture(
                 for: snapshot.bundleIdentifier
             ) {
@@ -136,6 +141,9 @@ final class CotabbyAppEnvironment {
             if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier) { return false }
             if let bundleID = snapshot.bundleIdentifier,
                suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleID) {
+                return false
+            }
+            if !suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: snapshot.bundleIdentifier) {
                 return false
             }
             return true
@@ -433,6 +441,7 @@ final class CotabbyAppEnvironment {
                         disabledAppBundleIdentifiers: settings.disabledAppBundleIdentifiers,
                         disabledDomains: PerDomainDisableSettings.disabledDomains(),
                         suggestInIntegratedTerminals: settings.suggestInIntegratedTerminals,
+                        acceptShortcutAvailability: settings.acceptShortcutAvailability,
                         accessibilityGranted: permissionManager.accessibilityGranted,
                         focusSnapshot: snapshot,
                         checkCapability: false

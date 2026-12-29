@@ -17,7 +17,8 @@ struct AppsPaneView: View {
         SettingsPaneScaffold {
             Section("Per-App Shortcuts") {
                 Text("Give a specific app its own accept key, disable an accept action there, or "
-                    + "keep inheriting the global shortcut from the Shortcuts pane.")
+                    + "keep inheriting the global shortcut from the Shortcuts pane. Suggestions "
+                    + "pause in any app with no active accept shortcut.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -149,6 +150,12 @@ struct AppsPaneView: View {
                     + "\(suggestionSettings.inheritedFullAcceptanceDisplayLabel(forBundleIdentifier: override.bundleIdentifier))). "
                     + "Click Change to set a custom key for \(override.displayName)."
             )
+
+            if !suggestionSettings.hasActiveAcceptShortcut(forBundleIdentifier: override.bundleIdentifier) {
+                Text("Suggestions are paused in \(override.displayName) while no accept shortcut is active.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 4)
     }

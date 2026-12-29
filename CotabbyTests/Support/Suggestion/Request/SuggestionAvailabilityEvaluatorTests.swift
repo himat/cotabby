@@ -66,6 +66,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         disabledAppBundleIdentifiers: Set<String> = [],
         disabledDomains: Set<String> = [],
         suggestInIntegratedTerminals: Bool = false,
+        acceptShortcutAvailability: AcceptShortcutAvailability = .allApps,
         accessibilityGranted: Bool = true,
         focusSnapshot: FocusSnapshot,
         file: StaticString = #filePath,
@@ -79,6 +80,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             disabledAppBundleIdentifiers: disabledAppBundleIdentifiers,
             disabledDomains: disabledDomains,
             suggestInIntegratedTerminals: suggestInIntegratedTerminals,
+            acceptShortcutAvailability: acceptShortcutAvailability,
             accessibilityGranted: accessibilityGranted,
             focusSnapshot: focusSnapshot
         )
@@ -173,6 +175,183 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         assertGate(nil, suggestInIntegratedTerminals: true, focusSnapshot: makeIntegratedTerminalSnapshot())
     }
 
+    // MARK: - Accept shortcut availability
+
+    func test_perAppAcceptDisabledWithGlobalFullAcceptDisabled_suppressesSuggestionsAndVisualContext() {
+        let roam = makeSnapshot(applicationName: "Roam Research", bundleIdentifier: "com.roamresearch.desktop")
+        let availability = AcceptShortcutAvailability(
+            globalAccept: .defaultAcceptWord,
+            globalFullAccept: .unbound,
+            overrides: [
+                PerAppShortcutOverride(
+                    bundleIdentifier: "com.roamresearch.desktop",
+                    displayName: "Roam Research",
+                    acceptance: .unbound,
+                    fullAcceptance: nil
+                )
+            ]
+        )
+
+        assertGate(
+            "No accept shortcut is enabled in Roam Research.",
+            acceptShortcutAvailability: availability,
+            focusSnapshot: roam
+        )
+        XCTAssertFalse(
+            SuggestionAvailabilityEvaluator.shouldCaptureVisualContext(
+                acceptShortcutAvailability: availability,
+                accessibilityGranted: true,
+                screenRecordingGranted: true,
+                focusSnapshot: roam
+            )
+        )
+        // Other apps still inherit global Tab and remain enabled.
+        assertGate(nil, acceptShortcutAvailability: availability, focusSnapshot: makeSnapshot())
+    }
+
+    func test_perAppAcceptDisabledWithGlobalDoubleTapFullAccept_suppressesSuggestionsAndVisualContext() {
+        let roam = makeSnapshot(applicationName: "Roam Research", bundleIdentifier: "com.roamresearch.desktop")
+        let availability = AcceptShortcutAvailability(
+            globalAccept: .defaultAcceptWord,
+            globalFullAccept: .doubleTapOfAcceptWord,
+            overrides: [
+                PerAppShortcutOverride(
+                    bundleIdentifier: "com.roamresearch.desktop",
+                    displayName: "Roam Research",
+                    acceptance: .unbound,
+                    fullAcceptance: nil
+                )
+            ]
+        )
+
+        assertGate(
+            "No accept shortcut is enabled in Roam Research.",
+            acceptShortcutAvailability: availability,
+            focusSnapshot: roam
+        )
+        XCTAssertFalse(
+            SuggestionAvailabilityEvaluator.shouldCaptureVisualContext(
+                acceptShortcutAvailability: availability,
+                accessibilityGranted: true,
+                screenRecordingGranted: true,
+                focusSnapshot: roam
+            )
+        )
+    }
+
+    func test_perAppAcceptDisabledWithGlobalBoundFullAccept_staysEnabledUntilFullAcceptIsAlsoDisabled() {
+        let roam = makeSnapshot(applicationName: "Roam Research", bundleIdentifier: "com.roamresearch.desktop")
+        let wordOnlyDisabled = AcceptShortcutAvailability(
+            globalAccept: .defaultAcceptWord,
+            globalFullAccept: .key(.defaultAcceptEntireSuggestion),
+            overrides: [
+                PerAppShortcutOverride(
+                    bundleIdentifier: "com.roamresearch.desktop",
+                    displayName: "Roam Research",
+                    acceptance: .unbound,
+                    fullAcceptance: nil
+                )
+            ]
+        )
+
+        assertGate(nil, acceptShortcutAvailability: wordOnlyDisabled, focusSnapshot: roam)
+        XCTAssertTrue(
+            SuggestionAvailabilityEvaluator.shouldCaptureVisualContext(
+                acceptShortcutAvailability: wordOnlyDisabled,
+                accessibilityGranted: true,
+                screenRecordingGranted: true,
+                focusSnapshot: roam
+            )
+        )
+
+        let bothDisabled = AcceptShortcutAvailability(
+            globalAccept: .defaultAcceptWord,
+            globalFullAccept: .key(.defaultAcceptEntireSuggestion),
+            overrides: [
+                PerAppShortcutOverride(
+                    bundleIdentifier: "com.roamresearch.desktop",
+                    displayName: "Roam Research",
+                    acceptance: .unbound,
+                    fullAcceptance: .unbound
+                )
+            ]
+        )
+
+        assertGate(
+            "No accept shortcut is enabled in Roam Research.",
+            acceptShortcutAvailability: bothDisabled,
+            focusSnapshot: roam
+        )
+        XCTAssertFalse(
+            SuggestionAvailabilityEvaluator.shouldCaptureVisualContext(
+                acceptShortcutAvailability: bothDisabled,
+                accessibilityGranted: true,
+                screenRecordingGranted: true,
+                focusSnapshot: roam
+            )
+        )
+    }
+
+    func test_bothGlobalAcceptShortcutsUnbound_disablesEveryAppWithoutCustomOverride() {
+        let availability = AcceptShortcutAvailability(
+            globalAccept: .unbound,
+            globalFullAccept: .unbound,
+            overrides: []
+        )
+
+        assertGate(
+            "No accept shortcut is configured.",
+            acceptShortcutAvailability: availability,
+            focusSnapshot: makeSnapshot()
+        )
+        assertGate(
+            "No accept shortcut is configured.",
+            acceptShortcutAvailability: availability,
+            focusSnapshot: makeSnapshot(bundleIdentifier: nil)
+        )
+        XCTAssertFalse(
+            SuggestionAvailabilityEvaluator.shouldCaptureVisualContext(
+                acceptShortcutAvailability: availability,
+                accessibilityGranted: true,
+                screenRecordingGranted: true,
+                focusSnapshot: makeSnapshot()
+            )
+        )
+    }
+
+    func test_normalAcceptShortcutAndPerAppCustomKey_remainEnabled() {
+        let roam = makeSnapshot(applicationName: "Roam Research", bundleIdentifier: "com.roamresearch.desktop")
+        let rightArrow = SuggestionShortcutBindingSettings(keyCode: 124, modifiers: [], label: "→")
+        let customOnlyAvailability = AcceptShortcutAvailability(
+            globalAccept: .unbound,
+            globalFullAccept: .unbound,
+            overrides: [
+                PerAppShortcutOverride(
+                    bundleIdentifier: "com.roamresearch.desktop",
+                    displayName: "Roam Research",
+                    acceptance: rightArrow,
+                    fullAcceptance: nil
+                )
+            ]
+        )
+
+        assertGate(nil, acceptShortcutAvailability: .allApps, focusSnapshot: roam)
+        assertGate(nil, acceptShortcutAvailability: customOnlyAvailability, focusSnapshot: roam)
+        XCTAssertTrue(
+            SuggestionAvailabilityEvaluator.shouldCaptureVisualContext(
+                acceptShortcutAvailability: customOnlyAvailability,
+                accessibilityGranted: true,
+                screenRecordingGranted: true,
+                focusSnapshot: roam
+            )
+        )
+        assertGate(
+            "No accept shortcut is configured.",
+            acceptShortcutAvailability: customOnlyAvailability,
+            focusSnapshot: makeSnapshot()
+        )
+    }
+
     func test_accessibilityDenied_pointsAtThePermission() {
         assertGate(Self.accessibility, accessibilityGranted: false, focusSnapshot: makeSnapshot())
     }
@@ -208,9 +387,13 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
     // MARK: - Guard ordering
 
     /// Each pair enables two gates at once; the earlier guard's copy must win. The order is
-    /// global off > paused > Low Power > app > domain > terminal > Accessibility > capability.
+    /// global off > paused > Low Power > app > domain > terminal > accept shortcut > Accessibility > capability.
     func test_guardOrdering_earlierGateWins() {
         let unsupported = makeSnapshot(capability: .unsupported("No focused text input"))
+        let noAppAccept = AcceptShortcutAvailability(
+            hasGlobalAcceptShortcut: true,
+            overridingBundleIdentifiers: ["app.test"]
+        )
 
         assertGate(Self.turnedOff, globallyEnabled: false, temporarilyPaused: true, focusSnapshot: makeSnapshot())
         assertGate(Self.turnedOff, globallyEnabled: false, accessibilityGranted: false, focusSnapshot: makeSnapshot())
@@ -239,7 +422,19 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             disabledAppBundleIdentifiers: ["com.apple.Terminal"],
             focusSnapshot: makeSnapshot(applicationName: "Terminal", bundleIdentifier: "com.apple.Terminal")
         )
-        // Location rules beat the permission prompt: granting Accessibility would not help here.
+        assertGate(
+            "Cotabby is disabled in TestApp.",
+            disabledAppBundleIdentifiers: ["app.test"],
+            acceptShortcutAvailability: noAppAccept,
+            focusSnapshot: makeSnapshot()
+        )
+        // Location and shortcut rules beat the permission prompt: granting Accessibility would not help here.
+        assertGate(
+            "No accept shortcut is enabled in TestApp.",
+            acceptShortcutAvailability: noAppAccept,
+            accessibilityGranted: false,
+            focusSnapshot: makeSnapshot()
+        )
         assertGate(
             "Cotabby is disabled in TestApp.",
             disabledAppBundleIdentifiers: ["app.test"],
@@ -343,6 +538,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         reason: String = textSelected,
         globallyEnabled: Bool = true,
         disabledAppBundleIdentifiers: Set<String> = [],
+        acceptShortcutAvailability: AcceptShortcutAvailability = .allApps,
         screenRecordingGranted: Bool = true,
         isFastModeEnabled: Bool = false,
         focusSnapshot: FocusSnapshot
@@ -351,6 +547,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             disabledReason: reason,
             globallyEnabled: globallyEnabled,
             disabledAppBundleIdentifiers: disabledAppBundleIdentifiers,
+            acceptShortcutAvailability: acceptShortcutAvailability,
             accessibilityGranted: true,
             screenRecordingGranted: screenRecordingGranted,
             focusSnapshot: focusSnapshot,
@@ -386,6 +583,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             ))),
             ("turned off", keepsVisualContext(globallyEnabled: false, focusSnapshot: selected)),
             ("disabled app", keepsVisualContext(disabledAppBundleIdentifiers: ["app.test"], focusSnapshot: selected)),
+            ("no accept shortcut", keepsVisualContext(acceptShortcutAvailability: .noApps, focusSnapshot: selected)),
             ("no screen recording", keepsVisualContext(screenRecordingGranted: false, focusSnapshot: selected)),
             ("fast mode", keepsVisualContext(isFastModeEnabled: true, focusSnapshot: selected))
         ]
