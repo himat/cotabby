@@ -752,6 +752,67 @@ final class SuggestionSettingsModelTests: XCTestCase {
         )
     }
 
+    func test_hasActiveAcceptShortcut_andSnapshotPublisherReflectBoundAndUnboundTransitions() {
+        let model = makeModel()
+        var snapshots: [SuggestionSettingsSnapshot] = []
+        let subscription = model.snapshotPublisher.sink { snapshots.append($0) }
+        defer { subscription.cancel() }
+
+        XCTAssertEqual(snapshots.count, 1)
+        XCTAssertTrue(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+
+        // Rebinding an active key to another active key leaves availability unchanged and must
+        // not emit a duplicate snapshot that resets active suggestions or OCR.
+        model.setAcceptanceKey(keyCode: 124, modifiers: [], label: "→")
+        XCTAssertEqual(snapshots.count, 1)
+
+        // Disabling Accept Word for Roam while global backtick full-accept is still bound keeps
+        // Roam enabled because backtick can still accept.
+        model.setPerAppAcceptKey(
+            bundleIdentifier: "com.roamresearch.desktop",
+            displayName: "Roam Research",
+            keyCode: SuggestionSettingsStore.disabledKeyCode,
+            modifiers: [],
+            label: SuggestionSettingsStore.disabledKeyLabel
+        )
+        XCTAssertTrue(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+        XCTAssertEqual(snapshots.count, 1)
+
+        // Clearing global full-accept now leaves Roam with no active accept key, so the snapshot
+        // publisher must emit immediately.
+        model.clearFullAcceptanceKey()
+        XCTAssertFalse(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+        XCTAssertTrue(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.apple.Notes"))
+        XCTAssertEqual(snapshots.count, 2)
+        XCTAssertEqual(snapshots.last, model.snapshot)
+        XCTAssertFalse(snapshots.last?.hasAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop") ?? true)
+
+        // Switching global full-accept to double-tap still leaves Roam without an accept key.
+        model.setDoubleTapFullAcceptance()
+        XCTAssertFalse(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+        XCTAssertFalse(model.snapshot.hasAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+
+        // Clearing global Accept Word (which also removes double-tap) disables every app.
+        model.clearAcceptanceKey()
+        XCTAssertFalse(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.apple.Notes"))
+        XCTAssertFalse(model.hasActiveAcceptShortcut(forBundleIdentifier: nil))
+        XCTAssertEqual(snapshots.last, model.snapshot)
+        XCTAssertEqual(snapshots.last?.acceptShortcutAvailability, .noApps)
+
+        // Giving Roam its own Right Arrow key re-enables only Roam.
+        model.setPerAppAcceptKey(
+            bundleIdentifier: "com.roamresearch.desktop",
+            displayName: "Roam Research",
+            keyCode: 124,
+            modifiers: [],
+            label: "→"
+        )
+        XCTAssertTrue(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop"))
+        XCTAssertFalse(model.hasActiveAcceptShortcut(forBundleIdentifier: "com.apple.Notes"))
+        XCTAssertEqual(snapshots.last, model.snapshot)
+        XCTAssertTrue(snapshots.last?.hasAcceptShortcut(forBundleIdentifier: "com.roamresearch.desktop") ?? false)
+    }
+
     // MARK: - Keybinding rules
 
     func test_setAcceptanceKey_stealingTheFullAcceptComboClearsFullAccept() {
@@ -1164,6 +1225,13 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setDoubleTapFullAcceptance()
         model.setPerAppFullAcceptKey(bundleIdentifier: "com.example.own", displayName: "Own",
                                      keyCode: 50, modifiers: [], label: "`")
+        model.setPerAppAcceptKey(
+            bundleIdentifier: "com.example.noaccept",
+            displayName: "NoAccept",
+            keyCode: SuggestionSettingsStore.disabledKeyCode,
+            modifiers: [],
+            label: SuggestionSettingsStore.disabledKeyLabel
+        )
         model.setExtendedContext("notes")
         model.setSuggestInIntegratedTerminals(true)
         model.setSurfaceContextEnabled(false)
@@ -1199,6 +1267,13 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.acceptanceGranularity, .phrase)
         XCTAssertEqual(published.doubleTapAcceptsEntireSuggestion, true)
         XCTAssertEqual(published.fullAcceptanceOverrideBundleIdentifiers, ["com.example.own"])
+        XCTAssertEqual(
+            published.acceptShortcutAvailability,
+            AcceptShortcutAvailability(
+                hasGlobalAcceptShortcut: true,
+                overridingBundleIdentifiers: ["com.example.noaccept"]
+            )
+        )
         XCTAssertEqual(published.extendedContext, "notes")
         XCTAssertEqual(published.suggestInIntegratedTerminals, true)
         XCTAssertEqual(published.isSurfaceContextEnabled, false)

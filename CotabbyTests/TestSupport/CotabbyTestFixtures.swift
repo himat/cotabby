@@ -299,7 +299,8 @@ enum CotabbyTestFixtures {
         automaticallyFixTypos: Bool = false,
         doubleTapAcceptsEntireSuggestion: Bool = false,
         tabLeavesSingleLineFields: Bool = false,
-        fullAcceptanceOverrideBundleIdentifiers: Set<String> = []
+        fullAcceptanceOverrideBundleIdentifiers: Set<String> = [],
+        acceptShortcutAvailability: AcceptShortcutAvailability = .allApps
     ) -> SuggestionSettingsSnapshot {
         SuggestionSettingsSnapshot(
             isGloballyEnabled: isGloballyEnabled,
@@ -335,7 +336,8 @@ enum CotabbyTestFixtures {
             automaticallyFixTypos: automaticallyFixTypos,
             doubleTapAcceptsEntireSuggestion: doubleTapAcceptsEntireSuggestion,
             tabLeavesSingleLineFields: tabLeavesSingleLineFields,
-            fullAcceptanceOverrideBundleIdentifiers: fullAcceptanceOverrideBundleIdentifiers
+            fullAcceptanceOverrideBundleIdentifiers: fullAcceptanceOverrideBundleIdentifiers,
+            acceptShortcutAvailability: acceptShortcutAvailability
         )
     }
 }

@@ -109,6 +109,123 @@ final class ShortcutResolverTests: XCTestCase {
         XCTAssertEqual(resolveFullAccept(overrides: [makeOverride()]), globalFullAccept)
     }
 
+    // MARK: - hasAcceptShortcut
+
+    func test_hasAcceptShortcut_falseWhenPerAppAcceptDisabledAndGlobalFullAcceptUnbound() {
+        let overrides = [makeOverride(acceptance: .unbound)]
+
+        XCTAssertFalse(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.apple.notes",
+                overrides: overrides,
+                globalAccept: .defaultAcceptWord,
+                globalFullAccept: .unbound
+            )
+        )
+        XCTAssertTrue(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.example.other",
+                overrides: overrides,
+                globalAccept: .defaultAcceptWord,
+                globalFullAccept: .unbound
+            )
+        )
+    }
+
+    func test_hasAcceptShortcut_falseWhenPerAppAcceptDisabledAndGlobalFullAcceptIsDoubleTap() {
+        // Double-tap full acceptance rides on the effective word-accept key, so disabling word
+        // accept for an app leaves double-tap unable to fire there too.
+        let overrides = [makeOverride(acceptance: .unbound)]
+
+        XCTAssertFalse(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.apple.notes",
+                overrides: overrides,
+                globalAccept: .defaultAcceptWord,
+                globalFullAccept: .doubleTapOfAcceptWord
+            )
+        )
+        XCTAssertTrue(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.example.other",
+                overrides: overrides,
+                globalAccept: .defaultAcceptWord,
+                globalFullAccept: .doubleTapOfAcceptWord
+            )
+        )
+    }
+
+    func test_hasAcceptShortcut_trueWhenPerAppAcceptDisabledButGlobalFullAcceptIsABoundKey() {
+        let wordDisabledOnly = [makeOverride(acceptance: .unbound)]
+        XCTAssertTrue(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.apple.notes",
+                overrides: wordDisabledOnly,
+                globalAccept: .defaultAcceptWord,
+                globalFullAccept: .key(.defaultAcceptEntireSuggestion)
+            )
+        )
+
+        let bothDisabled = [makeOverride(acceptance: .unbound, fullAcceptance: .unbound)]
+        XCTAssertFalse(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.apple.notes",
+                overrides: bothDisabled,
+                globalAccept: .defaultAcceptWord,
+                globalFullAccept: .key(.defaultAcceptEntireSuggestion)
+            )
+        )
+    }
+
+    func test_hasAcceptShortcut_falseEverywhereWhenBothGlobalShortcutsAreUnbound() {
+        XCTAssertFalse(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.apple.notes",
+                overrides: [],
+                globalAccept: .unbound,
+                globalFullAccept: .unbound
+            )
+        )
+        XCTAssertFalse(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: nil,
+                overrides: [],
+                globalAccept: .unbound,
+                globalFullAccept: .doubleTapOfAcceptWord
+            )
+        )
+    }
+
+    func test_hasAcceptShortcut_trueForNormalGlobalOrPerAppCustomKey() {
+        let rightArrow = binding(124, [], "→")
+        let customOverride = [makeOverride(acceptance: rightArrow)]
+
+        XCTAssertTrue(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.apple.notes",
+                overrides: [],
+                globalAccept: .defaultAcceptWord,
+                globalFullAccept: .unbound
+            )
+        )
+        XCTAssertTrue(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.apple.notes",
+                overrides: customOverride,
+                globalAccept: .unbound,
+                globalFullAccept: .unbound
+            )
+        )
+        XCTAssertFalse(
+            ShortcutResolver.hasAcceptShortcut(
+                frontmostBundleIdentifier: "com.example.other",
+                overrides: customOverride,
+                globalAccept: .unbound,
+                globalFullAccept: .unbound
+            )
+        )
+    }
+
     private var globalAccept: ShortcutResolver.ResolvedBinding {
         .init(keyCode: 48, modifiers: [], label: "Tab")
     }

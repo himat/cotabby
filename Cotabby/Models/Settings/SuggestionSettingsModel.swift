@@ -504,6 +504,11 @@ final class SuggestionSettingsModel: ObservableObject {
             tabLeavesSingleLineFields: settings.shortcuts.tabLeavesSingleLineFields,
             fullAcceptanceOverrideBundleIdentifiers: PerAppShortcutOverride.bundleIdentifiersOverridingFullAcceptance(
                 in: settings.shortcuts.perAppOverrides
+            ),
+            acceptShortcutAvailability: AcceptShortcutAvailability(
+                globalAccept: settings.shortcuts.acceptance,
+                globalFullAccept: settings.shortcuts.fullAcceptance,
+                overrides: settings.shortcuts.perAppOverrides
             )
         )
     }
@@ -1596,6 +1601,18 @@ final class SuggestionSettingsModel: ObservableObject {
         )
     }
 
+    /// Whether the focused app has at least one bound accept shortcut (word/phrase accept or
+    /// one-press full accept). Used by `CotabbyAppEnvironment` for event-tap / AX capture gating
+    /// and by Settings panes to explain when suggestions are paused due to unbound shortcuts.
+    func hasActiveAcceptShortcut(forBundleIdentifier bundleIdentifier: String?) -> Bool {
+        ShortcutResolver.hasAcceptShortcut(
+            frontmostBundleIdentifier: bundleIdentifier,
+            overrides: perAppShortcutOverrides,
+            globalAccept: acceptanceBinding,
+            globalFullAccept: fullAcceptanceShortcut
+        )
+    }
+
     // All stored state is thread-safe to release (Combine subjects, the value-typed store). The
     // nonisolated deinit prevents Swift from scheduling the teardown through the
     // back-deployment main-actor executor shim, which has a StopLookupScope bug on macOS 26.
@@ -1732,11 +1749,11 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
             $customWordCountHighWords
         )
         // What a press of an accept key does: how much one press takes, whether a double tap takes
-        // the rest, and which apps keep their own Accept Entire Suggestion binding instead.
-        let acceptance = Publishers.CombineLatest4(
+        // the rest, which apps keep their own Accept Entire Suggestion binding, and whether each
+        // app still has at least one active accept shortcut.
+        let acceptance = Publishers.CombineLatest3(
             $acceptanceGranularity,
-            $fullAcceptanceShortcut.map { $0.isDoubleTap },
-            $perAppShortcutOverrides,
+            Publishers.CombineLatest3($acceptanceBinding, $fullAcceptanceShortcut, $perAppShortcutOverrides),
             $tabLeavesSingleLineFields
         )
         // The outer `CombineLatest4` is full, so these settings share its grouped publisher slot.
@@ -1762,8 +1779,8 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (multiLine, suggestWithinWords, showFollowingWords) = generationToggles
                 let (autoAcceptPunctuation, addSpaceAfterAccept, streamWhileGenerating, predictAhead) = acceptToggles
                 let (isCustomActive, customLow, customHigh) = customRangeTuple
-                let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
-                    acceptanceTuple
+                let (granularity, shortcutBindings, tabLeavesSingleLineFields) = acceptanceTuple
+                let (acceptanceBinding, fullAcceptanceShortcut, perAppOverrides) = shortcutBindings
                 let (extendedContext, suggestInIntegratedTerminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) =
                     extendedContextTuple
                 return SuggestionSettingsSnapshot(
@@ -1798,10 +1815,15 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     offerTypoCorrections: offerCorrections,
                     enabledSpellingDictionaryCodes: enabledSpellingDictionaryCodes,
                     automaticallyFixTypos: automaticallyFixTypos,
-                    doubleTapAcceptsEntireSuggestion: doubleTapAcceptsEntireSuggestion,
+                    doubleTapAcceptsEntireSuggestion: fullAcceptanceShortcut.isDoubleTap,
                     tabLeavesSingleLineFields: tabLeavesSingleLineFields,
                     fullAcceptanceOverrideBundleIdentifiers:
-                        PerAppShortcutOverride.bundleIdentifiersOverridingFullAcceptance(in: perAppOverrides)
+                        PerAppShortcutOverride.bundleIdentifiersOverridingFullAcceptance(in: perAppOverrides),
+                    acceptShortcutAvailability: AcceptShortcutAvailability(
+                        globalAccept: acceptanceBinding,
+                        globalFullAccept: fullAcceptanceShortcut,
+                        overrides: perAppOverrides
+                    )
                 )
             }
             .removeDuplicates()

@@ -1302,6 +1302,7 @@ extension SuggestionCoordinator {
             disabledAppBundleIdentifiers: settingsSnapshot.disabledAppBundleIdentifiers,
             disabledDomains: PerDomainDisableSettings.disabledDomains(),
             suggestInIntegratedTerminals: settingsSnapshot.suggestInIntegratedTerminals,
+            acceptShortcutAvailability: settingsSnapshot.acceptShortcutAvailability,
             accessibilityGranted: permissionManager.accessibilityGranted,
             focusSnapshot: focusSnapshot
         )
@@ -1318,6 +1319,7 @@ extension SuggestionCoordinator {
             disabledAppBundleIdentifiers: settingsSnapshot.disabledAppBundleIdentifiers,
             disabledDomains: PerDomainDisableSettings.disabledDomains(),
             suggestInIntegratedTerminals: settingsSnapshot.suggestInIntegratedTerminals,
+            acceptShortcutAvailability: settingsSnapshot.acceptShortcutAvailability,
             accessibilityGranted: permissionManager.accessibilityGranted,
             screenRecordingGranted: permissionManager.screenRecordingGranted,
             focusSnapshot: focusSnapshot,
@@ -1345,6 +1347,7 @@ extension SuggestionCoordinator {
             disabledAppBundleIdentifiers: settingsSnapshot.disabledAppBundleIdentifiers,
             disabledDomains: PerDomainDisableSettings.disabledDomains(),
             suggestInIntegratedTerminals: settingsSnapshot.suggestInIntegratedTerminals,
+            acceptShortcutAvailability: settingsSnapshot.acceptShortcutAvailability,
             accessibilityGranted: permissionManager.accessibilityGranted,
             screenRecordingGranted: permissionManager.screenRecordingGranted,
             focusSnapshot: focusSnapshot,
